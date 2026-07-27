@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Movies & TV</title>
+<link rel="icon" type="image/x-icon" href="assets/favicon.ico"/>
+<!-- Firebase SDK (compat API — no bundler needed) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#000;--bg-el:#0d0d0d;--bg-card:rgba(255,255,255,.04);--bg-hover:rgba(255,255,255,.07);
+  --bg-in:rgba(255,255,255,.06);--border:rgba(255,255,255,.08);--text:#f5f5f7;
+  --text2:#98989f;--text3:#86868b;--accent:#0a84ff;--accent-btn:#0071e3;--glow:rgba(10,132,255,.25);
+  --green:#30d158;--red:#ff453a;--amber:#ffd60a;--purple:#bf5af2;
+  --r6:6px;--r10:10px;--r14:14px;--r20:20px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;
+  --ease:all .2s cubic-bezier(.4,0,.2,1);
+}
+html{scroll-behavior:smooth}
+body{font-family:var(--font);background:var(--bg);color:var(--text);min-height:100vh;-webkit-font-smoothing:antialiased}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px}
+.hdr{position:sticky;top:0;z-index:100;background:rgba(0,0,0,.8);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:0 24px}
+.hdr-in{max-width:1600px;margin:0 auto;height:60px;display:flex;align-items:center;gap:14px}
+.logo{font-size:18px;font-weight:700;letter-spacing:-.5px;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.logo-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;box-shadow:0 0 8px var(--accent)}
+.tabs{display:flex;gap:2px;background:rgba(255,255,255,.06);border-radius:var(--r10);padding:3px}
+.tab{padding:5px 14px;border-radius:7px;border:none;background:transparent;color:var(--text2);font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;transition:var(--ease)}
+.tab.on{background:rgba(255,255,255,.12);color:var(--text)}
+.srch{flex:1;position:relative}
+.srch-ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--text3);pointer-events:none}
+.srch input{width:100%;background:var(--bg-in);border:1px solid rgba(255,255,255,.18);border-radius:var(--r10);color:var(--text);font-family:var(--font);font-size:14px;padding:7px 32px;outline:none;transition:var(--ease)}
+.srch input::placeholder{color:var(--text3)}
+.srch input:focus{border-color:var(--accent);background:rgba(10,132,255,.06);box-shadow:0 0 0 3px var(--glow)}
+.srch-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.1);border:none;border-radius:50%;width:18px;height:18px;color:var(--text2);cursor:pointer;font-size:11px;display:none;align-items:center;justify-content:center}
+.srch-x.on{display:flex}
+.hdr-acts{display:flex;align-items:center;gap:8px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--r10);border:1px solid var(--border);background:var(--bg-card);color:var(--text);font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;transition:var(--ease);white-space:nowrap;text-decoration:none}
+.btn:hover{background:var(--bg-hover)}
+.btn-a{background:var(--accent-btn);border-color:var(--accent-btn);color:#fff}
+.btn-a:hover{background:#005ec0;border-color:#005ec0}
+.btn-ico{padding:7px 10px}
+.stats{background:var(--bg-el);border-bottom:1px solid var(--border);padding:18px 24px}
+.stats-in{max-width:1600px;margin:0 auto;display:flex;align-items:center;justify-content:space-between}
+.si{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1}
+.sv{font-weight:700;font-size:34px;letter-spacing:-1.5px;line-height:1}
+.sl{font-size:11px;font-weight:500;color:var(--text3);text-transform:uppercase;letter-spacing:.07em}
+.si-sep{width:1px;height:44px;background:var(--border);flex-shrink:0}
+.prog-w{display:flex;flex-direction:column;align-items:center;gap:7px;width:100%}
+.prog{height:3px;width:70%;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+.prog-f{height:100%;background:var(--green);border-radius:2px;transition:width .6s ease}
+.fbar{background:var(--bg-el);border-bottom:1px solid var(--border);padding:10px 24px}
+.fbar-in{max-width:1552px;margin:0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.flbl{font-size:12px;color:var(--text3);font-weight:500;margin-right:2px}
+.pill{padding:4px 12px;border-radius:20px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:var(--font);font-size:12px;font-weight:500;cursor:pointer;transition:var(--ease);white-space:nowrap}
+.pill:hover{border-color:rgba(255,255,255,.2);color:var(--text)}
+.pill.on{background:var(--accent-btn);border-color:var(--accent-btn);color:#fff}
+.fsep{width:1px;height:16px;background:var(--border);margin:0 4px}
+.fsel{background:var(--bg-in);border:1px solid var(--border);border-radius:var(--r10);color:var(--text);font-family:var(--font);font-size:12px;padding:5px 10px;outline:none;cursor:pointer}
+.abar{position:sticky;top:60px;z-index:90;background:rgba(0,0,0,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--border);padding:5px 24px;display:none}
+.abar.on{display:block}
+.abar-in{max-width:1600px;margin:0 auto;display:flex;gap:2px}
+.abtn{flex:1;min-width:0;height:28px;border-radius:var(--r6);border:none;background:transparent;color:var(--text3);font-family:var(--font);font-size:14px;font-weight:600;cursor:pointer;transition:var(--ease);display:flex;align-items:center;justify-content:center}
+.abtn:hover{background:var(--bg-hover);color:var(--text)}
+.abtn.on{background:var(--accent-btn);color:#fff}
+.main{max-width:1600px;margin:0 auto;padding:20px 24px 60px}
+.ri{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.rc{font-size:13px;color:var(--text2)}
+.rc span{color:var(--text);font-weight:600}
+.tw{border:1px solid var(--border);border-radius:var(--r14);overflow:clip;background:var(--bg-el)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:15px}
+thead{border-bottom:1px solid var(--border)}
+/* Sticky column headers — top:60px = below page header. When alphabet bar is visible, jumps to 98px (60 hdr + ~38 abar). */
+/* Solid background + box-shadow as bottom border so they don't disappear when stuck (border-collapse quirk). */
+th{padding:12px 14px;text-align:left;font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;user-select:none;cursor:pointer;transition:var(--ease);position:sticky;top:60px;z-index:80;background:#141415;box-shadow:inset 0 -1px 0 var(--border)}
+.abar.on ~ main th{top:98px}
+th:hover{color:var(--text)}
+tbody tr{transition:background .15s;cursor:pointer}
+/* border-collapse:separate means borders go on td, not tr */
+tbody td{border-bottom:1px solid var(--border)}
+tbody tr:last-child td{border-bottom:none}
+/* Stripe: every other movie pair (row + its hidden xrow = 4 tr positions) */
+tbody tr:nth-child(4n+1),
+tbody tr:nth-child(4n+2){background:rgba(255,255,255,.022)}
+tbody tr:hover{background:var(--bg-hover)}
+tbody tr.exp-on{background:rgba(10,132,255,.05)}
+td{padding:12px 14px;vertical-align:middle}
+.wbtn{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--border);background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:13px;transition:var(--ease)}
+.wbtn.on{background:rgba(48,209,88,.15);border-color:var(--green);color:var(--green)}
+.wbtn:not(.on){color:var(--text3)}
+.wbtn:hover{transform:scale(1.1)}
+.tc{font-weight:500}
+.art{color:var(--text3);font-weight:400;font-size:14px;margin-right:2px}
+.sb{display:inline-flex;align-items:center;padding:3px 8px;border-radius:var(--r6);font-size:13px;font-weight:600}
+.rt-hi{background:rgba(48,209,88,.15);color:var(--green)}
+.rt-md{background:rgba(255,214,10,.15);color:var(--amber)}
+.rt-lo{background:rgba(255,69,58,.15);color:var(--red)}
+.rt-no{color:var(--text3)}
+.auth-btn{color:var(--text3)}
+.auth-btn:hover{color:var(--text);background:var(--bg-hover)}
+.auth-btn.authed{color:var(--green)}
+.rb{display:inline-block;padding:2px 7px;border-radius:var(--r6);border:1px solid var(--border);font-size:12px;font-weight:600;color:var(--text2)}
+.pb{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:var(--r6);font-size:12px;font-weight:500}
+.p-emby{background:rgba(84,171,73,.15);color:#54AB49}
+.p-apple{background:rgba(255,255,255,.08);color:var(--text2)}
+.p-fandango{background:rgba(191,90,242,.15);color:var(--purple)}
+.fb2{display:inline-block;padding:2px 7px;border-radius:var(--r6);font-size:12px;font-weight:700;letter-spacing:.05em}
+.f-4k{background:rgba(10,132,255,.15);color:var(--accent)}
+.f-hd{background:rgba(255,255,255,.08);color:var(--text2)}
+.f-sd{background:rgba(255,69,58,.1);color:var(--red)}
+.stars{display:inline-flex;gap:2px}
+.star{font-size:14px;cursor:pointer;transition:var(--ease);color:var(--text3);line-height:1}
+.star.on{color:var(--amber)}
+.star:hover{transform:scale(1.2)}
+.y{color:var(--green);font-size:14px;font-weight:600}
+.n{color:var(--text3);font-size:14px}
+.na{color:var(--text3);font-size:11px;font-style:italic}
+.xrow td{padding:0}
+.xpanel{display:none;padding:20px 24px;background:rgba(10,132,255,.03);border-top:1px solid rgba(10,132,255,.1);transition:background .5s ease}
+.xpanel.on{display:flex;gap:20px;animation:sd .2s ease}
+@keyframes sd{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
+.xph{width:80px;height:120px;border-radius:var(--r10);background:var(--bg-card);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0;overflow:hidden;position:relative}
+.xph img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+@keyframes phShimmer{0%,100%{opacity:.35}50%{opacity:.65}}
+.xph-loading{animation:phShimmer 1.2s ease-in-out infinite}
+.xdet{flex:1;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start}
+.xf label{display:block;font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.xf .v{font-size:13px;color:var(--text);font-weight:500}
+.empty{text-align:center;padding:80px 20px;color:var(--text3)}
+.empty .ico{font-size:48px;margin-bottom:16px}
+.empty h3{font-size:18px;color:var(--text2);margin-bottom:8px}
+.mover{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);z-index:200;display:none;align-items:center;justify-content:center}
+.mover.on{display:flex}
+.modal{background:#1c1c1e;border:1px solid rgba(255,255,255,.12);border-radius:var(--r20);padding:28px;max-width:420px;width:90%;box-shadow:0 20px 60px rgba(0,0,0,.8);animation:si .2s cubic-bezier(.34,1.56,.64,1);position:relative}
+@keyframes si{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:scale(1)}}
+.mcls{position:absolute;top:16px;right:16px;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.1);border:none;color:var(--text2);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center}
+.mlbl{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
+.mph{width:100%;height:120px;border-radius:var(--r10);background:var(--bg-card);display:flex;align-items:center;justify-content:center;font-size:48px;margin-bottom:16px}
+.mph-rand{height:220px;overflow:hidden;margin-bottom:16px;position:relative}
+.mph-rand img{width:100%;height:100%;object-fit:cover;border-radius:var(--r10);display:block}
+.mtitle{font-size:22px;font-weight:700;letter-spacing:-.5px;margin-bottom:6px}
+.mmeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.macts{display:flex;gap:8px;margin-top:16px}
+#BTT{position:fixed;bottom:24px;right:24px;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .25s,background .2s,transform .2s;z-index:290;backdrop-filter:blur(10px)}
+#BTT.on{opacity:1;pointer-events:auto}
+#BTT:hover{background:rgba(255,255,255,.15);color:var(--text);transform:translateY(-2px)}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:#1c1c1e;border:1px solid rgba(255,255,255,.12);border-radius:var(--r14);padding:12px 20px;font-size:13px;color:var(--text);box-shadow:0 8px 32px rgba(0,0,0,.6);z-index:300;transition:transform .3s cubic-bezier(.34,1.56,.64,1);white-space:nowrap}
+.toast.on{transform:translateX(-50%) translateY(0)}
+.kbd{display:inline-flex;align-items:center;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);font-size:10px;color:var(--text3);font-weight:600}
+@media(max-width:1100px){.hm{display:none}}
+@media(max-width:800px){.hmd{display:none}}
+
+/* ── Add Movie modal form ── */
+.amform{display:flex;flex-direction:column;gap:0}
+.amgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:4px}
+.amgrid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:4px}
+.amgrid-full{margin-bottom:4px}
+.amf label{display:block;font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
+.amf input,.amf select{width:100%;background:var(--bg-in);border:1px solid var(--border);border-radius:var(--r10);color:var(--text);font-family:var(--font);font-size:13px;padding:8px 10px;outline:none;transition:var(--ease)}
+.amf input:focus,.amf select:focus{border-color:var(--accent);background:rgba(10,132,255,.06);box-shadow:0 0 0 3px var(--glow)}
+.amf input::placeholder{color:var(--text3)}
+.amf select option{background:#1c1c1e}
+.amtitle-row{display:flex;gap:8px;align-items:flex-end;margin-bottom:4px}
+.amtitle-row .amf:first-child{width:72px;flex-shrink:0}
+.amtitle-row .amf:last-child{flex:1}
+.am-sep{height:1px;background:var(--border);margin:14px 0 10px}
+.am-hdr{font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:10px}
+.am-err{color:var(--red);font-size:12px;padding:6px 10px;background:rgba(255,69,58,.1);border-radius:var(--r6);margin-bottom:8px;display:none}
+.am-err.on{display:block}
+/* Delete / Edit buttons in expand panel */
+.del-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:var(--r10);border:1px solid rgba(255,69,58,.3);background:rgba(255,69,58,.08);color:var(--red);font-family:var(--font);font-size:12px;font-weight:500;cursor:pointer;transition:var(--ease)}
+.del-btn:hover{background:rgba(255,69,58,.18);border-color:var(--red)}
+.edit-btn{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:var(--r10);border:1px solid rgba(10,132,255,.3);background:rgba(10,132,255,.08);color:var(--accent);font-family:var(--font);font-size:12px;font-weight:500;cursor:pointer;transition:var(--ease)}
+.edit-btn:hover{background:rgba(10,132,255,.18);border-color:var(--accent)}
+/* Delete confirmation modal */
+.cm-icon{font-size:42px;text-align:center;margin-bottom:14px;line-height:1}
+.cm-title{font-size:17px;font-weight:600;text-align:center;margin-bottom:6px}
+.cm-movie{font-size:14px;text-align:center;color:var(--accent);font-weight:500;margin-bottom:10px;word-break:break-word}
+.cm-msg{font-size:12px;text-align:center;color:var(--text3);margin-bottom:24px;line-height:1.6}
+.btn-danger{background:rgba(255,69,58,.12);border-color:rgba(255,69,58,.3);color:var(--red)}
+.btn-danger:hover{background:rgba(255,69,58,.22);border-color:var(--red)}
+/* Loading indicator */
+.load-msg{text-align:center;padding:80px 20px;color:var(--text3);font-size:14px}
+.logo img {width: 70px;}
+/* ── Column visibility ── */
+table.hide-col-3  th:nth-child(3), table.hide-col-3  td:nth-child(3) {display:none}
+table.hide-col-4  th:nth-child(4), table.hide-col-4  td:nth-child(4) {display:none}
+table.hide-col-5  th:nth-child(5), table.hide-col-5  td:nth-child(5) {display:none}
+table.hide-col-6  th:nth-child(6), table.hide-col-6  td:nth-child(6) {display:none}
+table.hide-col-7  th:nth-child(7), table.hide-col-7  td:nth-child(7) {display:none}
+table.hide-col-8  th:nth-child(8), table.hide-col-8  td:nth-child(8) {display:none}
+table.hide-col-9  th:nth-child(9), table.hide-col-9  td:nth-child(9) {display:none}
+table.hide-col-10 th:nth-child(10),table.hide-col-10 td:nth-child(10){display:none}
+table.hide-col-11 th:nth-child(11),table.hide-col-11 td:nth-child(11){display:none}
+table.hide-col-12 th:nth-child(12),table.hide-col-12 td:nth-child(12){display:none}
+    /* TV mode — always hide MA column (9) */
+    table.tv-mode th:nth-child(9),table.tv-mode td:nth-child(9){display:none}
+/* ── Column popover ── */
+.col-pop-wrap{position:relative}
+.col-pop{position:absolute;right:0;top:calc(100% + 8px);background:#1c1c1e;border:1px solid rgba(255,255,255,.12);border-radius:var(--r14);padding:14px 16px;width:188px;z-index:300;display:none;box-shadow:0 8px 32px rgba(0,0,0,.7)}
+.col-pop.on{display:block;animation:si .15s ease}
+.col-pop-title{font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.col-opt{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:13px;color:var(--text2);cursor:pointer;user-select:none}
+.col-opt:hover{color:var(--text)}
+.col-opt input[type=checkbox]{width:14px;height:14px;cursor:pointer;accent-color:var(--accent);flex-shrink:0}
+/* New row flash highlight */
+@keyframes rowFlash{0%{background:rgba(10,132,255,.28)}60%{background:rgba(10,132,255,.12)}100%{background:transparent}}
+.row-flash{animation:rowFlash 1.8s ease-out forwards}
+/* Collection badges in expand panel */
+.col-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(10,132,255,.15);border:1px solid rgba(10,132,255,.3);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:600;color:var(--accent);letter-spacing:.02em}
+/* Poster picker modal */
+.pp-input{background:var(--bg-in);border:1px solid var(--border);border-radius:var(--r10);color:var(--text);font-family:var(--font);font-size:13px;padding:8px 12px;outline:none;width:100%}
+.pp-input:focus{border-color:var(--accent)}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:12px;max-height:380px;overflow-y:auto;padding-right:4px}
+.pp-card{background:rgba(255,255,255,.04);border:2px solid rgba(255,255,255,.07);border-radius:var(--r10);overflow:hidden;cursor:pointer;transition:all .15s}
+.pp-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.pp-card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block}
+.pp-card .pci{padding:6px 8px}
+.pp-card .pci-t{font-size:11px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-card .pci-y{font-size:10px;color:var(--text3);margin-top:1px}
+.pp-nop{width:100%;aspect-ratio:2/3;background:rgba(255,255,255,.03);display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--text3)}
+/* ── Favorites star button (in expand panel) ── */
+.fav-btn{width:36px;height:36px;border-radius:50%;border:none;background:transparent;cursor:pointer;font-size:24px;display:flex;align-items:center;justify-content:center;transition:var(--ease);flex-shrink:0;color:rgba(255,255,255,.15);line-height:1;padding:0}
+.fav-btn:hover{transform:scale(1.2);color:rgba(255,214,10,.6)}
+.fav-btn.on{color:var(--amber);text-shadow:0 0 14px rgba(255,214,10,.5)}
+input[type="date"]{color-scheme:dark}
+</style>
+</head>
+<body>
+<div style="width:100%;height:100px;overflow:hidden;position:relative;line-height:0;text-align:center;">
+<img src="banner.png" alt="BASI Movies &amp; TV">
+</div>
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="logo">MOVIES & TV</div>
+    <div class="tabs">
+      <button class="tab on" onclick="setTab(this,'movies')">Movies</button>
+      <button class="tab" onclick="setTab(this,'tv')">TV Shows</button>
+      <button class="tab" data-tab="favorites" onclick="setTab(this,'favorites')">&#9733; Favorites</button>
+    </div>
+    <div class="srch">
+      <svg class="srch-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+      <input type="text" id="SI" placeholder="Search titles, year… /" autocomplete="off" spellcheck="false"/>
+      <button class="srch-x" id="SX" onclick="clearSearch()">&#x2715;</button>
+    </div>
+    <div class="hdr-acts">
+      <button class="btn btn-a" id="ADD-BTN" onclick="openAddModal()" title="Add Movie" style="margin-right:4px">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        Add Movie
+      </button>
+      <button class="btn" onclick="randomPick()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/></svg>
+        Random
+      </button>
+      <a href="enrich.html" class="btn btn-ico" title="IMDB Enrichment Tool" style="text-decoration:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2"/><path d="M2 11h20"/><path d="M7 7V3"/><path d="M12 7V3"/><path d="M17 7V3"/><path d="M4.5 3l2.5 4"/><path d="M9.5 3l2.5 4"/><path d="M14.5 3l2.5 4"/></svg>
+      </a>
+      <button class="btn btn-ico" onclick="exportCSV()" title="Export CSV">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+      <div class="col-pop-wrap">
+        <button class="btn btn-ico" id="COL-BTN" onclick="toggleColPop(event)" title="Columns">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="5" height="18" rx="1"/><rect x="10" y="3" width="5" height="18" rx="1"/><rect x="17" y="3" width="5" height="18" rx="1"/></svg>
+        </button>
+        <div class="col-pop" id="COL-POP"></div>
+      </div>
+      <button class="btn btn-ico auth-btn" id="AUTH-BTN" onclick="authAction()" title="Sign in"></button>
+    </div>
+  </div>
+</header>
+<div class="stats">
+  <div class="stats-in">
+    <div class="si"><span class="sv" id="sT" style="color:var(--accent)">-</span><span class="sl" id="sTabLabel">Movies</span></div>
+    <div class="si-sep"></div>
+    <div class="si"><span class="sv" id="sW" style="color:var(--green)">-</span><span class="sl">Watched</span></div>
+    <div class="si-sep"></div>
+    <div class="si">
+      <div class="prog-w">
+        <span class="sv" id="sPct" style="color:var(--green)">-</span>
+        <div class="prog"><div class="prog-f" id="sPB" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div class="si-sep" id="sep-ma"></div>
+    <div class="si" id="stat-ma"><span class="sv" id="sMA" style="color:var(--purple)">-</span><span class="sl">Movies Anywhere</span></div>
+    <div class="si-sep" id="sep-lc"></div>
+    <div class="si" id="stat-lc"><span class="sv" id="sLC" style="color:var(--amber)">-</span><span class="sl">Local</span></div>
+  </div>
+</div>
+<div class="fbar">
+  <div class="fbar-in">
+    <span class="flbl">Decade</span>
+    <button class="pill on" onclick="setF('decade','all',this)">All</button>
+    <!--<button class="pill" onclick="setF('decade','pre60',this)">Pre-60s</button>-->
+    <!--<button class="pill" onclick="setF('decade','60s',this)">60s</button>-->
+    <!--<button class="pill" onclick="setF('decade','70s',this)">70s</button>-->
+    <button class="pill" onclick="setF('decade','80s',this)">80s</button>
+    <button class="pill" onclick="setF('decade','90s',this)">90s</button>
+    <button class="pill" onclick="setF('decade','00s',this)">00s</button>
+    <button class="pill" onclick="setF('decade','10s',this)">10s</button>
+    <button class="pill" onclick="setF('decade','20s',this)">20s</button>
+    <div class="fsep"></div>
+    <span class="flbl">Watched</span>
+    <button class="pill on" onclick="setF('watched','all',this)">All</button>
+    <button class="pill" onclick="setF('watched','yes',this)">Watched</button>
+    <button class="pill" onclick="setF('watched','no',this)">Unwatched</button>
+    <div class="fsep"></div>
+    <!--<span class="flbl">&nbsp;</span>-->
+    <button class="pill" id="pc-christmas" onclick="setF('collection','christmas',this)">🎄 Christmas</button>
+    <button class="pill" id="pc-musicals" onclick="setF('collection','musicals',this)">🎵 Musicals</button>
+    <div class="fsep"></div>
+    <select class="fsel" id="fPlat" onchange="go()"><option value="all">All Platforms</option><option value="Emby">Emby</option><option value="Apple TV">Apple TV</option><option value="Fandango">Fandango</option></select>
+    <select class="fsel" id="fFmt" onchange="go()"><option value="all">All Formats</option><option value="4K">4K</option><option value="HD">HD</option><option value="SD">SD</option></select>
+    <select class="fsel" id="fRat" onchange="go()"><option value="all">All Ratings</option><option value="G">G</option><option value="PG">PG</option><option value="PG-13">PG-13</option><option value="R">R</option></select>
+    <select class="fsel" id="fMA" onchange="go()"><option value="all">Movies Anywhere</option><option value="Yes">MA: Yes</option><option value="No">MA: No</option></select>
+    <select class="fsel" id="fLocal" onchange="go()"><option value="all">Local Copy</option><option value="Yes">Local: Yes</option><option value="No">Local: No</option></select>
+    <span id="tv-decade-note" style="display:none;font-size:11px;color:var(--text3);margin-left:4px">Aired</span>
+  </div>
+</div>
+<div class="abar" id="AB"><div class="abar-in" id="AI"></div></div>
+<main class="main">
+  <div class="ri">
+    <div class="rc">Showing <span id="RC">-</span> titles</div>
+    <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text3)">Sort:
+      <select class="fsel" id="SS" onchange="go()">
+        <option value="title-asc">Title A&#x2192;Z</option>
+        <option value="title-desc">Title Z&#x2192;A</option>
+        <option value="year-desc">Year (Newest)</option>
+        <option value="year-asc">Year (Oldest)</option>
+        <option value="rt-desc">RT Score &#x2193;</option>
+        <option value="my-desc">My Rating &#x2193;</option>
+        <option value="watched-desc">Last Watched</option>
+        <option value="added-desc">Added Recently</option>
+      </select>
+    </div>
+  </div>
+  <div class="tw">
+    <table>
+      <thead><tr>
+        <th style="width:40px"></th>
+        <th>Title</th>
+        <th class="hmd">Year</th>
+        <th class="hmd">RT</th>
+        <th class="hm">Rating</th>
+        <th class="hm">Platform</th>
+        <th class="hm">Format</th>
+        <th class="hm">Local</th>
+        <th class="hm">MA</th>
+        <th class="hm">Length</th>
+        <th class="hmd">Last Watched</th>
+        <th>&#9733;</th>
+      </tr></thead>
+      <tbody id="TB"></tbody>
+    </table>
+    <div class="empty" id="ES" style="display:none"><div class="ico">&#127916;</div><h3>No results found</h3><p>Try adjusting your search or filters</p></div>
+  </div>
+  <div id="SEN" style="height:1px;margin-top:20px"></div>
+</main>
+<div class="mover" id="RM" onclick="if(event.target===this)closeModal()" role="dialog" aria-modal="true" aria-label="Tonight's Pick">
+  <div class="modal">
+    <button class="mcls" onclick="closeModal()">&#x2715;</button>
+    <div class="mlbl">&#127922; Tonight's Pick</div>
+    <div id="MPW"></div>
+    <div class="mtitle" id="MT"></div>
+    <div class="mmeta" id="MM"></div>
+    <div class="macts">
+      <button class="btn" onclick="randomPick()">Pick Again</button>
+    </div>
+  </div>
+</div>
+
+<div class="mover" id="AM" onclick="if(event.target===this)closeAddModal()" role="dialog" aria-modal="true" aria-labelledby="AM-mlbl">
+  <div class="modal" style="max-width:520px">
+    <button class="mcls" onclick="closeAddModal()">&#x2715;</button>
+    <div class="mlbl" id="AM-mlbl">&#43; Add Movie</div>
+    <div class="am-err" id="AME"></div>
+    <form class="amform" onsubmit="submitAddMovie(event)">
+      <!-- Title row -->
+      <div class="amtitle-row">
+        <div class="amf">
+          <label>Article</label>
+          <select id="amArticle">
+            <option value="">—</option>
+            <option value="The">The</option>
+            <option value="A">A</option>
+            <option value="An">An</option>
+          </select>
+        </div>
+        <div class="amf">
+          <label>Sort Title <span style="color:var(--red)">*</span></label>
+          <input type="text" id="amTitle" placeholder="Dark Knight" required autocomplete="off"/>
+        </div>
+      </div>
+      <div class="amgrid" style="margin-bottom:12px">
+        <div class="amf">
+          <label>Display Title (optional override)</label>
+          <input type="text" id="amDisplayTitle" placeholder="Leave blank to auto-build" autocomplete="off"/>
+        </div>
+        <div class="amf">
+          <label>Year <span style="color:var(--red)">*</span></label>
+          <input type="number" id="amYear" placeholder="2024" min="1888" max="2099" required/>
+        </div>
+      </div>
+      <!-- OMDB Lookup -->
+      <div id="AM-lkrow" style="display:none;align-items:center;gap:10px;margin-bottom:4px">
+        <button type="button" class="btn" id="AM-lkbtn" onclick="lookupMovie()" style="font-size:12px;padding:5px 12px;gap:5px">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+          Auto-fill from OMDB
+        </button>
+        <span id="AM-lkst" style="font-size:12px;color:var(--text3)"></span>
+      </div>
+      <div id="AM-keyrow" style="display:none;margin-bottom:4px">
+        <div class="amf">
+          <label>OMDB API Key — <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" style="color:var(--accent);text-decoration:none;font-size:10px">get a free key</a></label>
+          <div style="display:flex;gap:6px">
+            <input type="text" id="AM-keyinput" placeholder="e.g. a1b2c3d4" autocomplete="off" spellcheck="false" style="flex:1"/>
+            <button type="button" class="btn btn-a" onclick="saveOMDBKey()" style="white-space:nowrap;padding:8px 14px;font-size:13px">Save &amp; Lookup</button>
+          </div>
+        </div>
+      </div>
+      <div class="am-sep"></div>
+      <div class="am-hdr">Details</div>
+      <div class="amgrid">
+        <div class="amf">
+          <label>RT Score</label>
+          <input type="text" id="amRT" placeholder="94%" maxlength="5" autocomplete="off"/>
+        </div>
+        <div class="amf">
+          <label>Rating</label>
+          <select id="amRating">
+            <option value="">—</option>
+            <option value="G">G</option>
+            <option value="PG">PG</option>
+            <option value="PG-13">PG-13</option>
+            <option value="R">R</option>
+            <option value="NC-17">NC-17</option>
+            <option value="NR">NR</option>
+          </select>
+        </div>
+      </div>
+      <div class="amgrid" style="margin-top:12px">
+        <div class="amf">
+          <label>Platform</label>
+          <select id="amPlatform">
+            <option value="">—</option>
+            <option value="Emby">Emby</option>
+            <option value="Apple TV">Apple TV</option>
+            <option value="Fandango">Fandango</option>
+          </select>
+        </div>
+        <div class="amf">
+          <label>Format</label>
+          <select id="amFormat">
+            <option value="">—</option>
+            <option value="4K">4K</option>
+            <option value="HD">HD</option>
+            <option value="SD">SD</option>
+          </select>
+        </div>
+      </div>
+      <div class="amgrid" style="margin-top:12px">
+        <div class="amf">
+          <label id="AM-len-label">Length</label>
+          <input type="text" id="amLength" placeholder="e.g. 2h 32m" autocomplete="off"/>
+        </div>
+        <div class="amf">
+          <label>Last Watched</label>
+          <input type="date" id="amWatched"/>
+        </div>
+      </div>
+      <div class="am-sep" id="AM-own-sep"></div>
+      <div class="am-hdr" id="AM-own-hdr">Ownership</div>
+      <div class="amgrid" id="AM-own-grid">
+        <div class="amf">
+          <label>Local Copy</label>
+          <select id="amLocal">
+            <option value="No">No</option>
+            <option value="Yes">Yes</option>
+            <option value="N/A">N/A</option>
+          </select>
+        </div>
+        <div class="amf" id="AM-ma-field">
+          <label>Movies Anywhere</label>
+          <select id="amMA">
+            <option value="No">No</option>
+            <option value="Yes">Yes</option>
+            <option value="N/A">N/A</option>
+          </select>
+        </div>
+      </div>
+      <div class="am-sep"></div>
+      <div class="am-hdr">Collections</div>
+      <div style="display:flex;gap:20px;flex-wrap:wrap;margin-top:4px">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:var(--text2)">
+          <input type="checkbox" id="amColChristmas" style="accent-color:var(--accent);width:14px;height:14px"> 🎄 Christmas
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;color:var(--text2)">
+          <input type="checkbox" id="amColMusicals" style="accent-color:var(--accent);width:14px;height:14px"> 🎵 Musicals
+        </label>
+      </div>
+      <div class="macts" style="margin-top:16px;justify-content:flex-end">
+        <button type="button" class="btn" onclick="closeAddModal()">Cancel</button>
+        <button type="submit" class="btn btn-a" id="AMSave">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          Add to Library
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
+<!-- Poster Picker Modal -->
+<div class="mover" id="PPM" onclick="if(event.target===this)closePosterPicker()" role="dialog" aria-modal="true" aria-label="Find Poster">
+  <div class="modal" style="max-width:600px;width:100%">
+    <button class="mcls" onclick="closePosterPicker()">&#x2715;</button>
+    <div style="font-size:15px;font-weight:700;margin-bottom:14px">🔍 Find Poster</div>
+    <div style="display:flex;gap:8px">
+      <input type="text" id="PP-query" class="pp-input" placeholder="Search title…" onkeydown="if(event.key==='Enter')searchPosters()" autocomplete="off" spellcheck="false" style="flex:1"/>
+      <select id="PP-type" class="fsel" style="min-width:96px;font-size:13px">
+        <option value="movie">Movie</option>
+        <option value="series">TV Show</option>
+      </select>
+      <button class="btn btn-a" onclick="searchPosters()">Search</button>
+    </div>
+    <div id="PP-status" style="font-size:12px;color:var(--text3);margin-top:8px;min-height:16px"></div>
+    <div class="pp-grid" id="PP-grid"></div>
+    <p style="font-size:11px;color:var(--text3);margin-top:14px;line-height:1.5">Selecting a poster also updates the IMDB link and score for this title.</p>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="mover" id="CM" onclick="if(event.target===this)closeConfirmModal()" role="dialog" aria-modal="true" aria-label="Remove from Library">
+  <div class="modal" style="max-width:360px">
+    <button class="mcls" onclick="closeConfirmModal()">&#x2715;</button>
+    <div class="cm-icon">&#128465;</div>
+    <div class="cm-title">Remove from Library?</div>
+    <div class="cm-movie" id="CM-movie"></div>
+    <div class="cm-msg">This will permanently remove this title from<br>your library and cannot be undone.</div>
+    <div class="macts" style="justify-content:center;gap:10px">
+      <button class="btn" style="min-width:90px" onclick="closeConfirmModal()">Cancel</button>
+      <button class="btn btn-danger" style="min-width:90px" id="CM-btn">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+        Remove
+      </button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="TT"></div>
+<script>
+  firebase.initializeApp({
+    apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+    authDomain:"my-movie-db-94e75.firebaseapp.com",
+    projectId:"my-movie-db-94e75",
+    storageBucket:"my-movie-db-94e75.firebasestorage.app",
+    messagingSenderId:"83008205135",
+    appId:"1:83008205135:web:75ddd7cd324462a068953a"
+  });
+  const db=firebase.firestore();
+  const auth=firebase.auth();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.3.2/color-thief.umd.js"></script>
+<script src="app.js"></script>
+</body>
+</html> 

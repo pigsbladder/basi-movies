@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BASI Movies — Firestore Migration</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px}
+  .wrap{width:100%;max-width:660px}
+  h1{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.02em}
+  .sub{color:#86868b;font-size:13px;margin-bottom:32px}
+  .card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:24px;margin-bottom:16px}
+  .card h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:#86868b;margin-bottom:16px}
+  label{display:block;font-size:13px;color:#98989f;margin-bottom:6px}
+  .status-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
+  .status-row:last-child{border-bottom:none}
+  .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+  .dot.ok{background:#30d158}
+  .dot.warn{background:#ffd60a}
+  .dot.err{background:#ff453a}
+  .dot.idle{background:#636366}
+  .count{margin-left:auto;color:#86868b;font-variant-numeric:tabular-nums}
+  .btn{display:inline-flex;align-items:center;gap:6px;background:#0a84ff;color:#fff;border:none;border-radius:8px;padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .15s}
+  .btn:hover{opacity:.85}
+  .btn:disabled{opacity:.35;cursor:not-allowed}
+  .btn.secondary{background:rgba(255,255,255,.08);color:#f5f5f7}
+  .progress-wrap{background:rgba(255,255,255,.07);border-radius:6px;height:8px;overflow:hidden;margin:16px 0 8px}
+  .progress-bar{height:100%;background:#0a84ff;border-radius:6px;transition:width .25s;width:0%}
+  .log{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:12px;max-height:220px;overflow-y:auto;font-size:11px;font-family:"SF Mono",Menlo,monospace;color:#98989f;margin-top:16px;display:none}
+  .log.on{display:block}
+  .log .ok{color:#30d158}
+  .log .err{color:#ff453a}
+  .log .dim{color:#86868b}
+  .note{font-size:12px;color:#86868b;margin-top:8px;line-height:1.5}
+  .step-hdr{font-size:15px;font-weight:600;margin-bottom:8px}
+  .pct{font-size:12px;color:#86868b;text-align:right;margin-top:2px}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+  #done-msg{display:none;background:rgba(48,209,88,.1);border:1px solid rgba(48,209,88,.25);border-radius:10px;padding:16px 20px;margin-top:16px;font-size:14px;color:#30d158;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🚀 Firestore Migration Tool</h1>
+  <p class="sub">One-time batch upload — movies.json + tvshows.json → Firebase</p>
+
+  <!-- Step 1: Pre-flight checks -->
+  <div class="card">
+    <h2>Step 1 — Pre-flight</h2>
+    <div class="status-row"><div class="dot idle" id="d-firebase"></div><span>Firebase connection</span><span class="count" id="c-firebase">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-movies"></div><span>data/movies.json</span><span class="count" id="c-movies">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-tv"></div><span>data/tvshows.json</span><span class="count" id="c-tv">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-ls"></div><span>localStorage ratings / watched (legacy)</span><span class="count" id="c-ls">—</span></div>
+    <div class="actions">
+      <button class="btn" id="btn-check" onclick="runChecks()">Run Checks</button>
+    </div>
+  </div>
+
+  <!-- Step 2: Options -->
+  <div class="card" id="card-opts" style="display:none">
+    <h2>Step 2 — Options</h2>
+    <p class="step-hdr">What to migrate</p>
+    <label style="margin-bottom:12px">
+      <input type="checkbox" id="opt-movies" checked>
+      &nbsp;Movies (<span id="opt-movies-n">0</span> titles)
+    </label>
+    <label style="margin-bottom:12px">
+      <input type="checkbox" id="opt-tv" checked>
+      &nbsp;TV Shows (<span id="opt-tv-n">0</span> shows)
+    </label>
+    <label style="margin-bottom:12px">
+      <input type="checkbox" id="opt-ls" checked>
+      &nbsp;Merge legacy localStorage ratings &amp; watched dates into Firestore docs
+    </label>
+    <label style="margin-bottom:4px">
+      <input type="checkbox" id="opt-overwrite">
+      &nbsp;Overwrite existing Firestore docs (uncheck = skip docs that already exist)
+    </label>
+    <p class="note">ℹ️ Firestore free tier (Spark): 20,000 writes/day. Your library has ~936 documents — well within limits.</p>
+    <div class="actions">
+      <button class="btn" id="btn-migrate" onclick="startMigration()">Upload to Firestore</button>
+      <button class="btn secondary" onclick="runChecks()">Re-check</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Progress -->
+  <div class="card" id="card-progress" style="display:none">
+    <h2>Step 3 — Uploading</h2>
+    <div id="prog-label" style="font-size:14px;color:#98989f;margin-bottom:8px">Preparing…</div>
+    <div class="progress-wrap"><div class="progress-bar" id="PB"></div></div>
+    <div class="pct" id="prog-pct">0%</div>
+    <div class="log on" id="LOG"></div>
+    <div id="done-msg"></div>
+  </div>
+</div>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+// ── Firebase init (same config as index.html) ─────────────────────────────
+firebase.initializeApp({
+  apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+  authDomain:"my-movie-db-94e75.firebaseapp.com",
+  projectId:"my-movie-db-94e75",
+  storageBucket:"my-movie-db-94e75.firebasestorage.app",
+  messagingSenderId:"83008205135",
+  appId:"1:83008205135:web:75ddd7cd324462a068953a"
+});
+const db=firebase.firestore();
+
+// ── State ──────────────────────────────────────────────────────────────────
+let _movies=[], _tv=[], _lsRatings={}, _lsWatched={}, _lsDates={};
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function dot(id,state){document.getElementById('d-'+id).className='dot '+state;}
+function cnt(id,txt){document.getElementById('c-'+id).textContent=txt;}
+function log(msg,cls=''){
+  const l=document.getElementById('LOG');
+  const line=document.createElement('div');
+  if(cls)line.className=cls;
+  line.textContent=msg;
+  l.appendChild(line);
+  l.scrollTop=l.scrollHeight;
+}
+function setProgress(done,total,label){
+  const pct=total?Math.round(done/total*100):0;
+  document.getElementById('PB').style.width=pct+'%';
+  document.getElementById('prog-pct').textContent=pct+'% ('+done+'/'+total+')';
+  if(label)document.getElementById('prog-label').textContent=label;
+}
+
+// ── Step 1: Checks ─────────────────────────────────────────────────────────
+async function runChecks(){
+  document.getElementById('btn-check').disabled=true;
+  document.getElementById('card-opts').style.display='none';
+
+  // Firebase — just try a lightweight read with a 10s timeout
+  dot('firebase','idle');cnt('firebase','testing…');
+  try{
+    const timeout=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Timed out — check internet / Firebase project ID')),10000));
+    await Promise.race([
+      db.collection('movies').limit(1).get(),
+      timeout
+    ]);
+    dot('firebase','ok');cnt('firebase','connected ✓');
+  }catch(e){
+    dot('firebase','err');cnt('firebase','Error: '+e.message);
+    document.getElementById('btn-check').disabled=false;return;
+  }
+
+  // movies.json
+  dot('movies','idle');cnt('movies','fetching…');
+  try{
+    const r=await fetch('./data/movies.json?_='+Date.now());
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    _movies=await r.json();
+    dot('movies','ok');cnt('movies',_movies.length+' titles');
+  }catch(e){
+    dot('movies','err');cnt('movies','Error: '+e.message);
+    document.getElementById('btn-check').disabled=false;return;
+  }
+
+  // tvshows.json
+  dot('tv','idle');cnt('tv','fetching…');
+  try{
+    const r=await fetch('./data/tvshows.json?_='+Date.now());
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    _tv=await r.json();
+    dot('tv','ok');cnt('tv',_tv.length+' shows');
+  }catch(e){
+    dot('tv','warn');cnt('tv','Not found — will skip TV shows');
+    _tv=[];
+  }
+
+  // localStorage legacy data
+  try{
+    _lsRatings=JSON.parse(localStorage.getItem('br')||'{}');
+    _lsWatched=JSON.parse(localStorage.getItem('bw')||'{}');
+    _lsDates  =JSON.parse(localStorage.getItem('bl')||'{}');
+    const rCount=Object.keys(_lsRatings).length;
+    const wCount=Object.keys(_lsWatched).filter(k=>_lsWatched[k]).length;
+    const dCount=Object.keys(_lsDates).filter(k=>_lsDates[k]).length;
+    if(rCount||wCount||dCount){
+      dot('ls','ok');cnt('ls',rCount+' ratings, '+wCount+' watched, '+dCount+' dates');
+    }else{
+      dot('ls','idle');cnt('ls','nothing found (already clean or never used)');
+    }
+  }catch(e){
+    dot('ls','warn');cnt('ls','Could not read localStorage');
+  }
+
+  // Populate options
+  document.getElementById('opt-movies-n').textContent=_movies.length;
+  document.getElementById('opt-tv-n').textContent=_tv.length;
+  document.getElementById('btn-check').disabled=false;
+  document.getElementById('card-opts').style.display='block';
+}
+
+// ── Step 2→3: Migration ────────────────────────────────────────────────────
+async function startMigration(){
+  const doMovies=document.getElementById('opt-movies').checked;
+  const doTV    =document.getElementById('opt-tv').checked;
+  const doLS    =document.getElementById('opt-ls').checked;
+  const overwrite=document.getElementById('opt-overwrite').checked;
+
+  document.getElementById('btn-migrate').disabled=true;
+  document.getElementById('card-progress').style.display='block';
+  document.getElementById('card-progress').scrollIntoView({behavior:'smooth'});
+  document.getElementById('LOG').innerHTML='';
+
+  const queue=[];
+  if(doMovies)_movies.forEach(m=>queue.push({col:'movies',doc:m}));
+  if(doTV)    _tv.forEach(m=>queue.push({col:'tvshows',doc:m}));
+
+  if(!queue.length){
+    log('Nothing selected to migrate.','err');
+    document.getElementById('btn-migrate').disabled=false;
+    return;
+  }
+
+  let done=0,skipped=0,errors=0;
+  setProgress(0,queue.length,'Starting…');
+
+  // Process in batches of 400 (Firestore batch limit is 500)
+  const BATCH=400;
+  for(let i=0;i<queue.length;i+=BATCH){
+    const chunk=queue.slice(i,i+BATCH);
+    const batch=db.batch();
+    const skipIds=[];
+
+    // If not overwriting, check existing docs first
+    if(!overwrite){
+      const checks=await Promise.all(
+        chunk.map(item=>db.collection(item.col).doc(String(item.doc.id)).get())
+      );
+      checks.forEach((snap,idx)=>{
+        if(snap.exists)skipIds.push(chunk[idx].doc.id);
+      });
+    }
+
+    chunk.forEach(item=>{
+      if(skipIds.includes(item.doc.id)){skipped++;return;}
+      let doc={...item.doc};
+      // Merge legacy localStorage data if option is on
+      if(doLS){
+        const id=String(item.doc.id);
+        if(_lsRatings[id]!==undefined)doc.my_rating=_lsRatings[id];
+        if(_lsDates[id])doc.last_watched=_lsDates[id];
+        else if(_lsWatched[id]===false)doc.last_watched='';
+      }
+      const ref=db.collection(item.col).doc(String(doc.id));
+      batch.set(ref,doc);
+    });
+
+    try{
+      await batch.commit();
+      done+=chunk.length-skipIds.length;
+      setProgress(done+skipped,queue.length,'Uploading… '+item_label(done,skipped));
+      log('Batch '+(Math.floor(i/BATCH)+1)+': '+
+        (chunk.length-skipIds.length)+' written, '+
+        skipIds.length+' skipped','ok');
+    }catch(e){
+      errors+=chunk.length;
+      log('Batch error: '+e.message,'err');
+    }
+
+    // Small yield so the browser doesn't lock up
+    await new Promise(r=>setTimeout(r,60));
+  }
+
+  setProgress(queue.length,queue.length,'Done');
+  const msg=document.getElementById('done-msg');
+  msg.style.display='block';
+  msg.innerHTML=
+    '✅ Migration complete!<br>'+
+    '<strong>'+done+'</strong> documents written &nbsp;·&nbsp; '+
+    '<strong>'+skipped+'</strong> skipped &nbsp;·&nbsp; '+
+    '<strong>'+errors+'</strong> errors'+
+    (done>0?'<br><br>You can now open <strong>index.html</strong> — data loads directly from Firestore.':'');
+
+  log('────────────────────────────────','dim');
+  log('Total written : '+done,'ok');
+  log('Total skipped : '+skipped);
+  log('Total errors  : '+(errors?errors+' ← check console':'0'),'err');
+}
+
+function item_label(done,skipped){
+  return done+' written, '+skipped+' skipped so far';
+}
+</script>
+</body>
+</html>

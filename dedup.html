@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dedup Tool — BASI Movies</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;padding:40px 32px;min-height:100vh}
+h1{font-size:22px;font-weight:600;margin-bottom:4px}
+.sub{color:#86868b;font-size:13px;margin-bottom:32px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:500;font-family:inherit;transition:all .15s ease}
+.btn-primary{background:#0a84ff;color:#fff}
+.btn-primary:hover{background:#0070e0}
+.btn-secondary{background:rgba(255,255,255,.08);color:#f5f5f7;border:1px solid rgba(255,255,255,.08)}
+.btn-secondary:hover{background:rgba(255,255,255,.12)}
+.btn-danger{background:rgba(255,69,58,.15);color:#ff453a;border:1px solid rgba(255,69,58,.2)}
+.btn-danger:hover{background:rgba(255,69,58,.25)}
+.btn-keep{background:rgba(48,209,88,.12);color:#30d158;border:1px solid rgba(48,209,88,.2)}
+.btn-keep:hover{background:rgba(48,209,88,.22)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:24px;margin-bottom:16px}
+.stats{display:flex;gap:24px;margin-bottom:32px;flex-wrap:wrap}
+.stat{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:14px 20px}
+.stat-n{font-size:28px;font-weight:700;line-height:1}
+.stat-l{font-size:11px;color:#86868b;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.stat-n.red{color:#ff453a}
+.stat-n.amber{color:#ffd60a}
+.stat-n.green{color:#30d158}
+.group{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:12px;margin-bottom:20px;overflow:hidden}
+.group-hdr{background:rgba(255,255,255,.04);padding:12px 18px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(255,255,255,.06)}
+.group-title{font-size:15px;font-weight:600}
+.group-year{color:#86868b;font-size:13px;margin-left:8px}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;letter-spacing:.04em}
+.badge-dup{background:rgba(255,69,58,.15);color:#ff453a}
+.records{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0}
+.record{padding:16px 18px;border-right:1px solid rgba(255,255,255,.05)}
+.record:last-child{border-right:none}
+.record.deleted{opacity:.35;pointer-events:none}
+.record.kept{background:rgba(48,209,88,.04)}
+.rec-platform{font-size:13px;font-weight:600;color:#0a84ff;margin-bottom:10px}
+.rec-row{display:flex;justify-content:space-between;align-items:center;padding:3px 0;font-size:12px;border-bottom:1px solid rgba(255,255,255,.04)}
+.rec-row:last-of-type{border-bottom:none}
+.rec-label{color:#86868b}
+.rec-val{color:#f5f5f7;font-weight:500;text-align:right;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-val.highlight{color:#ffd60a}
+.rec-actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.merged{display:none;padding:12px 18px;color:#30d158;font-size:13px;font-weight:500;background:rgba(48,209,88,.06)}
+#log{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:16px;font-size:12px;color:#86868b;max-height:200px;overflow-y:auto;margin-top:24px;display:none}
+#log.on{display:block}
+.log-ok{color:#30d158}
+.log-err{color:#ff453a}
+.progress{height:2px;background:rgba(255,255,255,.06);border-radius:1px;margin-bottom:32px;overflow:hidden;display:none}
+.progress-bar{height:100%;background:#0a84ff;transition:width .3s ease;width:0}
+.progress.on{display:block}
+.empty-state{text-align:center;padding:60px 20px;color:#86868b}
+.empty-state .icon{font-size:48px;margin-bottom:12px}
+.filter-bar{display:flex;gap:10px;align-items:center;margin-bottom:20px;flex-wrap:wrap}
+.filter-bar select{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:8px;color:#f5f5f7;font-size:13px;font-family:inherit;padding:6px 12px;cursor:pointer}
+.coll{font-size:13px;color:#86868b}
+#resolve-all-bar{background:rgba(255,165,0,.07);border:1px solid rgba(255,165,0,.15);border-radius:10px;padding:14px 18px;margin-bottom:20px;display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#resolve-all-bar.on{display:flex}
+</style>
+</head>
+<body>
+
+<h1>🔍 Duplicate Finder</h1>
+<p class="sub">Scans Firestore for movies and TV shows with the same title + year. One-click keep/delete to resolve.</p>
+
+<div style="display:flex;gap:10px;margin-bottom:28px;flex-wrap:wrap">
+  <button class="btn btn-primary" id="scanBtn" onclick="runScan()">Scan for Duplicates</button>
+  <button class="btn btn-secondary" id="exportBtn" onclick="exportDups()" disabled>Export Duplicate List (CSV)</button>
+</div>
+
+<div class="progress" id="prog"><div class="progress-bar" id="progBar"></div></div>
+
+<div class="stats" id="statsBar" style="display:none">
+  <div class="stat"><div class="stat-n" id="s-total">—</div><div class="stat-l">Total Records</div></div>
+  <div class="stat"><div class="stat-n red" id="s-dup-groups">—</div><div class="stat-l">Duplicate Groups</div></div>
+  <div class="stat"><div class="stat-n amber" id="s-dup-records">—</div><div class="stat-l">Extra Records</div></div>
+  <div class="stat"><div class="stat-n green" id="s-resolved">0</div><div class="stat-l">Resolved</div></div>
+</div>
+
+<div id="resolve-all-bar">
+  <span style="font-size:13px;color:#ffd60a;font-weight:500">⚡ Auto-resolve: keep the record with the higher star rating (or more data if tied) and delete the other</span>
+  <div style="display:flex;gap:8px">
+    <button class="btn btn-secondary" onclick="autoResolveAll('emby')">Keep Emby versions</button>
+    <button class="btn btn-secondary" onclick="autoResolveAll('fandango')">Keep Fandango/Apple TV</button>
+    <button class="btn btn-danger" onclick="autoResolveAll('rated')">Keep highest rated</button>
+  </div>
+</div>
+
+<div class="filter-bar" id="filterBar" style="display:none">
+  <span class="coll" id="filterCount"></span>
+  <select id="filterCol" onchange="renderGroups()">
+    <option value="all">Movies + TV Shows</option>
+    <option value="movies">Movies only</option>
+    <option value="tvshows">TV Shows only</option>
+  </select>
+  <select id="filterResolved" onchange="renderGroups()">
+    <option value="pending">Pending only</option>
+    <option value="all">Show all</option>
+  </select>
+</div>
+
+<div id="results"></div>
+<div id="log"></div>
+
+<!-- Firebase -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+  authDomain:"my-movie-db-94e75.firebaseapp.com",
+  projectId:"my-movie-db-94e75",
+  storageBucket:"my-movie-db-94e75.firebasestorage.app",
+  messagingSenderId:"83008205135",
+  appId:"1:83008205105:web:75ddd7cd324462a068953a"
+});
+const db=firebase.firestore();
+</script>
+<script>
+let ALL_GROUPS = [];   // [{key, title, year, collection, records:[...]}, ...]
+let RESOLVED = new Set();
+
+// ── Scan ─────────────────────────────────────────────────────────────────────
+async function runScan(){
+  const btn = document.getElementById('scanBtn');
+  btn.disabled = true; btn.textContent = 'Scanning…';
+  setProgress(0, true);
+  log('');
+
+  try {
+    addLog('Loading movies…');
+    const movSnap = await db.collection('movies').get();
+    const movies  = movSnap.docs.map(d => ({...d.data(), _col:'movies', _docId:d.id}));
+    setProgress(50);
+
+    addLog('Loading TV shows…');
+    const tvSnap  = await db.collection('tvshows').get();
+    const shows   = tvSnap.docs.map(d => ({...d.data(), _col:'tvshows', _docId:d.id}));
+    setProgress(90);
+
+    const all = [...movies, ...shows];
+    addLog(`Loaded ${all.length} total records. Checking for duplicates…`);
+
+    // Group by normalised title + year + collection
+    const groups = {};
+    for(const rec of all){
+      const key = norm(rec.title||rec.displayTitle||'') + '|' + (rec.year||'') + '|' + rec._col;
+      if(!groups[key]) groups[key] = [];
+      groups[key].push(rec);
+    }
+
+    ALL_GROUPS = Object.entries(groups)
+      .filter(([,recs]) => recs.length > 1)
+      .map(([key, recs]) => ({
+        key,
+        title: recs[0].displayTitle || recs[0].title,
+        year:  recs[0].year,
+        collection: recs[0]._col,
+        records: recs
+      }))
+      .sort((a,b) => a.title.localeCompare(b.title));
+
+    setProgress(100);
+    showStats(all.length);
+    renderGroups();
+    document.getElementById('exportBtn').disabled = false;
+
+    if(ALL_GROUPS.length > 0){
+      document.getElementById('resolve-all-bar').classList.add('on');
+    }
+
+    addLog(ALL_GROUPS.length > 0
+      ? `Found ${ALL_GROUPS.length} duplicate group(s) — ${dupRecordCount()} extra records to remove.`
+      : 'No duplicates found! Your library is clean.', ALL_GROUPS.length === 0 ? 'ok' : '');
+
+  } catch(err){
+    addLog('Error: ' + err.message, 'err');
+  }
+
+  btn.disabled = false; btn.textContent = 'Re-scan';
+  setTimeout(()=>setProgress(0, false), 600);
+}
+
+function norm(s){ return s.toLowerCase().replace(/^(the|a|an)\s+/,'').replace(/[^a-z0-9]/g,''); }
+
+function dupRecordCount(){
+  return ALL_GROUPS.reduce((n,g) => n + g.records.length - 1, 0);
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderGroups(){
+  const colFilter = document.getElementById('filterCol')?.value || 'all';
+  const resFilter = document.getElementById('filterResolved')?.value || 'pending';
+  document.getElementById('filterBar').style.display = 'flex';
+
+  let groups = ALL_GROUPS;
+  if(colFilter !== 'all') groups = groups.filter(g => g.collection === colFilter);
+  if(resFilter === 'pending') groups = groups.filter(g => !isGroupResolved(g));
+
+  document.getElementById('filterCount').textContent = `Showing ${groups.length} group(s)`;
+
+  const el = document.getElementById('results');
+  if(groups.length === 0){
+    const allDone = ALL_GROUPS.every(g=>isGroupResolved(g));
+    el.innerHTML = `<div class="empty-state"><div class="icon">${allDone?'✅':'🎉'}</div>
+      <div>${allDone ? 'All duplicates resolved!' : 'No duplicates found. Library is clean!'}</div></div>`;
+    return;
+  }
+
+  el.innerHTML = groups.map(g => renderGroup(g)).join('');
+}
+
+function renderGroup(g){
+  const resolved = isGroupResolved(g);
+  return `<div class="group" id="grp-${CSS.escape(g.key)}">
+    <div class="group-hdr">
+      <div>
+        <span class="group-title">${esc(g.title)}</span>
+        <span class="group-year">(${g.year})</span>
+        <span style="margin-left:8px;font-size:11px;color:#86868b">${g.collection==='movies'?'🎬 Movie':'📺 TV Show'}</span>
+      </div>
+      <span class="badge badge-dup">${g.records.length} copies</span>
+    </div>
+    <div class="records">
+      ${g.records.map(r => renderRecord(r, g)).join('')}
+    </div>
+    ${resolved ? '<div class="merged">✓ Resolved</div>' : ''}
+  </div>`;
+}
+
+function renderRecord(r, g){
+  const isDeleted = RESOLVED.has(r._docId + ':delete');
+  const isKept    = RESOLVED.has(r._docId + ':keep');
+  const stars     = r.my_rating ? '★'.repeat(r.my_rating) + '☆'.repeat(5-r.my_rating) : '—';
+  const lw        = r.last_watched ? new Date(r.last_watched).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}) : 'Never';
+  return `<div class="record${isDeleted?' deleted':''}${isKept?' kept':''}" id="rec-${r._docId}">
+    <div class="rec-platform">${esc(r.platform||'Unknown platform')}</div>
+    <div class="rec-row"><span class="rec-label">Format</span><span class="rec-val">${r.format||'—'}</span></div>
+    <div class="rec-row"><span class="rec-label">Local Copy</span><span class="rec-val">${r.local_version||'—'}</span></div>
+    <div class="rec-row"><span class="rec-label">Movies Anywhere</span><span class="rec-val">${r.movies_anywhere||'—'}</span></div>
+    <div class="rec-row"><span class="rec-label">Rating</span><span class="rec-val">${r.rating||'—'}</span></div>
+    <div class="rec-row"><span class="rec-label">My Rating</span><span class="rec-val highlight">${stars}</span></div>
+    <div class="rec-row"><span class="rec-label">Last Watched</span><span class="rec-val">${lw}</span></div>
+    <div class="rec-row"><span class="rec-label">Has Poster</span><span class="rec-val">${r.poster_url?'Yes':'No'}</span></div>
+    <div class="rec-row"><span class="rec-label">IMDB Link</span><span class="rec-val">${r.imdb_url?'Yes':'No'}</span></div>
+    <div class="rec-row"><span class="rec-label">Doc ID</span><span class="rec-val" style="color:#86868b;font-size:11px">${r._docId}</span></div>
+    <div class="rec-actions">
+      <button class="btn btn-keep"   onclick="keepThis('${r._docId}','${CSS.escape(g.key)}')"   ${isKept?'disabled':''}>✓ Keep</button>
+      <button class="btn btn-danger" onclick="deleteThis('${r._docId}','${CSS.escape(g.key)}')" ${isDeleted?'disabled':''}>✕ Delete</button>
+    </div>
+  </div>`;
+}
+
+function isGroupResolved(g){
+  return g.records.some(r => RESOLVED.has(r._docId + ':delete'));
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+async function deleteThis(docId, groupKey){
+  const g    = ALL_GROUPS.find(x => CSS.escape(x.key) === groupKey);
+  const rec  = g?.records.find(r => r._docId === docId);
+  if(!rec) return;
+
+  const btn = document.querySelector(`#rec-${docId} .btn-danger`);
+  if(btn){ btn.disabled=true; btn.textContent='Deleting…'; }
+
+  try{
+    await db.collection(rec._col).doc(docId).delete();
+    RESOLVED.add(docId + ':delete');
+    addLog(`Deleted: ${rec.displayTitle||rec.title} (${rec.year}) — ${rec.platform} [${rec._col}]`, 'ok');
+    updateResolvedCount();
+    // Re-render just this group
+    const grpEl = document.getElementById('grp-'+groupKey);
+    if(grpEl) grpEl.outerHTML = renderGroup(g);
+  }catch(err){
+    addLog('Delete failed: ' + err.message, 'err');
+    if(btn){ btn.disabled=false; btn.textContent='✕ Delete'; }
+  }
+}
+
+async function keepThis(docId, groupKey){
+  // "Keep" just marks the other records in the group for deletion
+  const g = ALL_GROUPS.find(x => CSS.escape(x.key) === groupKey);
+  if(!g) return;
+  const others = g.records.filter(r => r._docId !== docId);
+  for(const r of others) await deleteThis(r._docId, groupKey);
+}
+
+async function autoResolveAll(strategy){
+  if(!confirm(`Auto-resolve all ${ALL_GROUPS.filter(g=>!isGroupResolved(g)).length} pending groups using "${strategy}" strategy?`)) return;
+  const pending = ALL_GROUPS.filter(g => !isGroupResolved(g));
+  let done = 0;
+  for(const g of pending){
+    let keep;
+    if(strategy === 'emby'){
+      keep = g.records.find(r=>(r.platform||'').toLowerCase()==='emby') || g.records[0];
+    } else if(strategy === 'fandango'){
+      keep = g.records.find(r=>/(fandango|apple)/i.test(r.platform||'')) || g.records[0];
+    } else {
+      // keep highest rated, tiebreak = most data fields filled
+      keep = g.records.reduce((best,r)=>{
+        const score = (r.my_rating||0)*10 + (r.imdb_url?2:0) + (r.poster_url?2:0) + (r.last_watched?1:0);
+        const bscore = (best.my_rating||0)*10 + (best.imdb_url?2:0) + (best.poster_url?2:0) + (best.last_watched?1:0);
+        return score > bscore ? r : best;
+      });
+    }
+    await keepThis(keep._docId, CSS.escape(g.key));
+    done++;
+    addLog(`Auto-resolved ${done}/${pending.length}: ${g.title}`, 'ok');
+  }
+  renderGroups();
+  updateResolvedCount();
+}
+
+// ── Export ────────────────────────────────────────────────────────────────────
+function exportDups(){
+  const rows = [['Title','Year','Collection','Copies','Platforms']];
+  for(const g of ALL_GROUPS){
+    rows.push([
+      `"${(g.title||'').replace(/"/g,'""')}"`,
+      g.year,
+      g.collection,
+      g.records.length,
+      `"${g.records.map(r=>r.platform||'?').join(' / ')}"`
+    ]);
+  }
+  const csv = rows.map(r=>r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
+  a.download = 'duplicates.csv';
+  a.click();
+}
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function showStats(total){
+  document.getElementById('statsBar').style.display = 'flex';
+  document.getElementById('s-total').textContent      = total;
+  document.getElementById('s-dup-groups').textContent = ALL_GROUPS.length;
+  document.getElementById('s-dup-records').textContent= dupRecordCount();
+  updateResolvedCount();
+}
+
+function updateResolvedCount(){
+  const n = ALL_GROUPS.filter(g=>isGroupResolved(g)).length;
+  document.getElementById('s-resolved').textContent = n;
+}
+
+function setProgress(pct, show){
+  const p = document.getElementById('prog');
+  const b = document.getElementById('progBar');
+  if(show !== undefined) p.classList.toggle('on', show);
+  b.style.width = pct + '%';
+}
+
+function addLog(msg, type){
+  const el = document.getElementById('log');
+  el.classList.add('on');
+  el.innerHTML += `<div class="${type==='ok'?'log-ok':type==='err'?'log-err':''}">${esc(msg)}</div>`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function log(msg){ document.getElementById('log').innerHTML = msg || ''; }
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>

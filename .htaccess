@@ -1,0 +1,21 @@
+# ─────────────────────────────────────────
+# Block search engine crawlers & indexing
+# ─────────────────────────────────────────
+<IfModule mod_headers.c>
+    Header set X-Robots-Tag "noindex, nofollow, noarchive"
+</IfModule>
+
+# ─────────────────────────────────────────
+# Disable directory browsing/listing
+# ─────────────────────────────────────────
+Options -Indexes
+
+# ─────────────────────────────────────────
+# Block known crawler user agents
+# ─────────────────────────────────────────
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteCond %{HTTP_USER_AGENT} (Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou|Exabot|facebot|ia_archiver) [NC]
+    RewriteRule .* - [F,L]
+</IfModule>

@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BASI Movies — Normalize Runtimes</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px}
+  .wrap{width:100%;max-width:660px}
+  h1{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.02em}
+  .sub{color:#86868b;font-size:13px;margin-bottom:32px}
+  .card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:24px;margin-bottom:16px}
+  .card h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#86868b;margin-bottom:16px}
+  .btn{display:inline-flex;align-items:center;gap:6px;background:#0a84ff;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s}
+  .btn:hover{opacity:.85}.btn:disabled{opacity:.35;cursor:not-allowed}
+  .btn.secondary{background:rgba(255,255,255,.08);color:#f5f5f7}
+  .change-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+  .change-row:last-child{border-bottom:none}
+  .old{color:#ff453a;font-family:"SF Mono",Menlo,monospace;font-size:12px}
+  .new{color:#30d158;font-family:"SF Mono",Menlo,monospace;font-size:12px}
+  .arrow{color:#86868b;font-size:16px}
+  .title{color:#98989f;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .progress-wrap{background:rgba(255,255,255,.07);border-radius:6px;height:8px;overflow:hidden;margin:14px 0 4px}
+  .progress-bar{height:100%;background:#0a84ff;border-radius:6px;transition:width .3s;width:0}
+  .pct{font-size:11px;color:#86868b;text-align:right;margin-top:2px}
+  .stat{font-size:28px;font-weight:700;color:#0a84ff}
+  .stat-lbl{font-size:12px;color:#86868b;margin-top:2px}
+  .stat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+  .stat-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px;text-align:center}
+  #done-msg{display:none;background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.2);border-radius:10px;padding:16px 20px;margin-top:16px;font-size:14px;color:#30d158}
+  .actions{display:flex;gap:10px;margin-top:16px}
+  .scroll{max-height:320px;overflow-y:auto;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>⏱ Normalize Runtimes</h1>
+  <p class="sub">Converts "1h 30m" style lengths to "90 min" across all movies and TV shows</p>
+
+  <div class="card">
+    <h2>Scan</h2>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="stat" id="sn-total">—</div><div class="stat-lbl">Total docs</div></div>
+      <div class="stat-box"><div class="stat" id="sn-change" style="color:#ffd60a">—</div><div class="stat-lbl">Need updating</div></div>
+      <div class="stat-box"><div class="stat" id="sn-skip" style="color:#30d158">—</div><div class="stat-lbl">Already correct</div></div>
+    </div>
+    <button class="btn" id="btn-scan" onclick="runScan()">Scan Firestore</button>
+  </div>
+
+  <div class="card" id="card-preview" style="display:none">
+    <h2>Preview — click Update All to apply</h2>
+    <div class="scroll" id="PREVIEW"></div>
+    <div class="actions">
+      <button class="btn" id="btn-update" onclick="applyUpdates()">Update All</button>
+      <button class="btn secondary" onclick="runScan()">Re-scan</button>
+    </div>
+    <div class="progress-wrap" id="prog-wrap" style="display:none">
+      <div class="progress-bar" id="PB"></div>
+    </div>
+    <div class="pct" id="prog-pct"></div>
+    <div id="done-msg"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+  authDomain:"my-movie-db-94e75.firebaseapp.com",
+  projectId:"my-movie-db-94e75",
+  storageBucket:"my-movie-db-94e75.firebasestorage.app",
+  messagingSenderId:"83008205135",
+  appId:"1:83008205135:web:75ddd7cd324462a068953a"
+});
+const db = firebase.firestore();
+
+// ── Runtime normalizer ────────────────────────────────────────────────────
+function normalizeRuntime(val) {
+  if (!val || !val.trim()) return null; // empty = no change needed
+
+  const v = val.trim();
+
+  // Leave TV seasons alone: "4 seasons", "1 season"
+  if (/season/i.test(v)) return null;
+
+  // Already correct: "90 min", "152 min" (just ensure no extra spaces/case)
+  const already = v.match(/^(\d+)\s*min(?:utes?)?$/i);
+  if (already) {
+    const normalized = parseInt(already[1]) + ' min';
+    return normalized === v ? null : normalized; // null = already correct
+  }
+
+  // "1h 30m", "1h30m", "1 hr 30 min", "2 hours 15 minutes", "1H 30M"
+  const hm = v.match(/(\d+)\s*h(?:r|rs|ours?)?\s*(\d+)\s*m(?:in|ins|inutes?)?/i);
+  if (hm) return (parseInt(hm[1]) * 60 + parseInt(hm[2])) + ' min';
+
+  // "2h", "2 hr", "2 hours" — hours only, no minutes
+  const hOnly = v.match(/^(\d+)\s*h(?:r|rs|ours?)?$/i);
+  if (hOnly) return parseInt(hOnly[1]) * 60 + ' min';
+
+  // "45m", "45 mins" — minutes only without the word "min"
+  const mOnly = v.match(/^(\d+)\s*m(?:ins?)?$/i);
+  if (mOnly) return parseInt(mOnly[1]) + ' min';
+
+  return null; // unrecognised format — leave as-is
+}
+
+// ── State ─────────────────────────────────────────────────────────────────
+let _pending = []; // [{col, id, title, old, new}]
+
+async function loadCollection(col) {
+  const snap = await db.collection(col).get();
+  return snap.docs.map(d => ({ _id: d.id, ...d.data() }));
+}
+
+async function runScan() {
+  document.getElementById('btn-scan').disabled = true;
+  document.getElementById('card-preview').style.display = 'none';
+  document.getElementById('done-msg').style.display = 'none';
+  _pending = [];
+
+  const [movies, tv] = await Promise.all([
+    loadCollection('movies'),
+    loadCollection('tvshows'),
+  ]);
+
+  const all = [
+    ...movies.map(d => ({ col: 'movies', ...d })),
+    ...tv.map(d => ({ col: 'tvshows', ...d })),
+  ];
+
+  let needsChange = 0, alreadyOk = 0;
+
+  for (const doc of all) {
+    const normalized = normalizeRuntime(doc.length);
+    if (normalized !== null) {
+      _pending.push({ col: doc.col, id: doc._id, title: doc.displayTitle || doc.title, old: doc.length, new: normalized });
+      needsChange++;
+    } else {
+      alreadyOk++;
+    }
+  }
+
+  document.getElementById('sn-total').textContent = all.length;
+  document.getElementById('sn-change').textContent = needsChange;
+  document.getElementById('sn-skip').textContent = alreadyOk;
+  document.getElementById('btn-scan').disabled = false;
+
+  if (_pending.length === 0) {
+    document.getElementById('card-preview').style.display = 'none';
+    document.getElementById('btn-scan').insertAdjacentHTML('afterend',
+      '<span style="margin-left:12px;color:#30d158;font-size:13px">✓ Everything already looks good!</span>');
+    return;
+  }
+
+  // Build preview
+  document.getElementById('PREVIEW').innerHTML = _pending.map(p =>
+    `<div class="change-row">
+      <div><div class="title">${escHtml(p.title)}</div></div>
+      <div class="arrow">→</div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="old">${escHtml(p.old||'(empty)')}</span>
+        <span style="color:#86868b;font-size:10px">→</span>
+        <span class="new">${escHtml(p.new)}</span>
+      </div>
+    </div>`
+  ).join('');
+
+  document.getElementById('card-preview').style.display = 'block';
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+async function applyUpdates() {
+  if (!_pending.length) return;
+  document.getElementById('btn-update').disabled = true;
+  document.getElementById('prog-wrap').style.display = 'block';
+
+  let done = 0;
+  // Batch in groups of 400
+  const BATCH = 400;
+  for (let i = 0; i < _pending.length; i += BATCH) {
+    const chunk = _pending.slice(i, i + BATCH);
+    const batch = db.batch();
+    chunk.forEach(p => {
+      const ref = db.collection(p.col).doc(p.id);
+      batch.update(ref, { length: p.new });
+    });
+    await batch.commit();
+    done += chunk.length;
+    const pct = Math.round(done / _pending.length * 100);
+    document.getElementById('PB').style.width = pct + '%';
+    document.getElementById('prog-pct').textContent = done + ' / ' + _pending.length + ' (' + pct + '%)';
+  }
+
+  const msg = document.getElementById('done-msg');
+  msg.style.display = 'block';
+  msg.textContent = '✅ Done — ' + _pending.length + ' runtimes normalized to "X min" format.';
+  _pending = [];
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BASI Movies — OMDB Enrichment</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px}
+  .wrap{width:100%;max-width:680px}
+  h1{font-size:22px;font-weight:700;margin-bottom:4px;letter-spacing:-.02em}
+  .sub{color:#86868b;font-size:13px;margin-bottom:32px}
+  .card{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:24px;margin-bottom:16px}
+  .card h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:#86868b;margin-bottom:16px}
+  .status-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:13px}
+  .status-row:last-child{border-bottom:none}
+  .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;transition:background .3s}
+  .dot.ok{background:#30d158}.dot.warn{background:#ffd60a}.dot.err{background:#ff453a}.dot.idle{background:#636366}.dot.spin{background:#0a84ff;animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+  .count{margin-left:auto;color:#86868b;font-variant-numeric:tabular-nums;font-size:12px}
+  .btn{display:inline-flex;align-items:center;gap:6px;background:#0a84ff;color:#fff;border:none;border-radius:8px;padding:9px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s}
+  .btn:hover{opacity:.85}.btn:disabled{opacity:.35;cursor:not-allowed}
+  .btn.secondary{background:rgba(255,255,255,.08);color:#f5f5f7}
+  .btn.pause{background:#ffd60a;color:#000}
+  .btn.danger{background:#ff453a}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+  label{display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:10px;cursor:pointer}
+  label input[type=checkbox]{accent-color:#0a84ff;width:14px;height:14px}
+  .progress-wrap{background:rgba(255,255,255,.07);border-radius:6px;height:8px;overflow:hidden;margin:14px 0 4px}
+  .progress-bar{height:100%;background:#0a84ff;border-radius:6px;transition:width .3s;width:0%}
+  .pct{font-size:11px;color:#86868b;text-align:right;margin-bottom:12px}
+  .log{background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:10px 12px;max-height:260px;overflow-y:auto;font-size:11px;font-family:"SF Mono",Menlo,monospace;color:#98989f;margin-top:4px}
+  .log .ok{color:#30d158}.log .err{color:#ff453a}.log .skip{color:#86868b}.log .dim{color:#767679}
+  .note{font-size:12px;color:#86868b;margin-top:10px;line-height:1.6}
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:4px}
+  .stat-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px;text-align:center}
+  .stat-box .n{font-size:24px;font-weight:700;letter-spacing:-.02em}
+  .stat-box .l{font-size:11px;color:#86868b;margin-top:2px}
+  .n.green{color:#30d158}.n.amber{color:#ffd60a}.n.red{color:#ff453a}.n.blue{color:#0a84ff}
+  #done-msg{display:none;background:rgba(48,209,88,.08);border:1px solid rgba(48,209,88,.2);border-radius:10px;padding:16px 20px;margin-top:16px;font-size:14px;color:#30d158;line-height:1.7}
+  input[type=text]{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#f5f5f7;font-size:13px;padding:8px 12px;width:100%;outline:none}
+  input[type=text]:focus{border-color:#0a84ff}
+  .key-row{display:flex;gap:8px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎬 OMDB Enrichment Tool</h1>
+  <p class="sub">Adds <code>imdb_url</code>, <code>imdb_rating</code>, <code>poster_url</code>, and <code>plot</code> to every Firestore doc</p>
+
+  <button id="auth-btn" style="width:100%;margin-bottom:20px;padding:10px 18px;border-radius:8px;border:1px solid #0a84ff;font-size:13px;font-weight:600;cursor:pointer;transition:opacity .15s">Sign in with Google to enable writes</button>
+
+  <!-- Step 1: Pre-flight -->
+  <div class="card">
+    <h2>Step 1 — Pre-flight</h2>
+    <div class="status-row"><div class="dot idle" id="d-fb"></div><span>Firebase connection</span><span class="count" id="c-fb">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-omdb"></div><span>OMDB API key</span><span class="count" id="c-omdb">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-movies"></div><span>Movies to enrich</span><span class="count" id="c-movies">—</span></div>
+    <div class="status-row"><div class="dot idle" id="d-tv"></div><span>TV Shows to enrich</span><span class="count" id="c-tv">—</span></div>
+
+    <div style="margin-top:16px">
+      <div style="font-size:12px;color:#86868b;margin-bottom:6px">OMDB API Key</div>
+      <div class="key-row">
+        <input type="text" id="KEY" placeholder="e.g. a1b2c3d4" autocomplete="off" spellcheck="false"/>
+        <button class="btn" onclick="runChecks()">Run Checks</button>
+      </div>
+      <p class="note">Free tier: 1,000 req/day — <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" style="color:#0a84ff;text-decoration:none">get a key</a></p>
+    </div>
+  </div>
+
+  <!-- Step 2: Options -->
+  <div class="card" id="card-opts" style="display:none">
+    <h2>Step 2 — What to enrich</h2>
+    <label><input type="checkbox" id="opt-movies" checked> Movies (<span id="opt-mn">0</span> unenriched)</label>
+    <label><input type="checkbox" id="opt-tv" checked> TV Shows (<span id="opt-tn">0</span> unenriched)</label>
+    <label><input type="checkbox" id="opt-overwrite"> Re-fetch already-enriched docs (overwrites existing data)</label>
+    <label>
+      <input type="checkbox" id="opt-poster" checked> Also store poster URL
+      <span style="color:#86868b;font-size:11px;margin-left:4px">(replaces per-session localStorage cache)</span>
+    </label>
+    <p class="note">⏱ Estimated time: ~150ms per call · <span id="est-time">—</span> total at current count</p>
+    <div class="actions">
+      <button class="btn" id="btn-start" onclick="startEnrich()">Start Enrichment</button>
+      <button class="btn secondary" onclick="runChecks()">Re-check</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Progress -->
+  <div class="card" id="card-prog" style="display:none">
+    <h2>Step 3 — Running</h2>
+    <div class="stat-grid">
+      <div class="stat-box"><div class="n blue" id="sn-done">0</div><div class="l">Enriched</div></div>
+      <div class="stat-box"><div class="n" id="sn-skip" style="color:#86868b">0</div><div class="l">Skipped</div></div>
+      <div class="stat-box"><div class="n amber" id="sn-nf">0</div><div class="l">Not Found</div></div>
+      <div class="stat-box"><div class="n red" id="sn-err">0</div><div class="l">Errors</div></div>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="PB"></div></div>
+    <div class="pct" id="prog-pct">0 / 0</div>
+    <div class="actions" style="margin-top:0">
+      <button class="btn pause" id="btn-pause" onclick="togglePause()">⏸ Pause</button>
+      <button class="btn danger" id="btn-stop" onclick="stopEnrich()">■ Stop</button>
+    </div>
+    <div class="log" id="LOG"></div>
+    <div id="done-msg"></div>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+  authDomain:"my-movie-db-94e75.firebaseapp.com",
+  projectId:"my-movie-db-94e75",
+  storageBucket:"my-movie-db-94e75.firebasestorage.app",
+  messagingSenderId:"83008205135",
+  appId:"1:83008205135:web:75ddd7cd324462a068953a"
+});
+const db=firebase.firestore();
+const auth=firebase.auth();
+
+auth.onAuthStateChanged(user=>{
+  const btn=document.getElementById('auth-btn');
+  if(user){
+    btn.textContent='Signed in as '+user.email+' — Sign out';
+    btn.style.background='rgba(48,209,88,.15)';btn.style.color='#30d158';btn.style.borderColor='rgba(48,209,88,.3)';
+    btn.onclick=()=>auth.signOut();
+  } else {
+    btn.textContent='Sign in with Google to enable writes';
+    btn.style.background='#0a84ff';btn.style.color='#fff';btn.style.borderColor='#0a84ff';
+    btn.onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+  }
+});
+
+// ── State ──────────────────────────────────────────────────────────────────
+let _queue=[];        // [{col,doc}]
+let _paused=false;
+let _stopped=false;
+let _running=false;
+let _moviesAll=[],_tvAll=[];
+let _cnts={done:0,skip:0,nf:0,err:0};
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function dot(id,state){document.getElementById('d-'+id).className='dot '+state;}
+function cnt(id,txt){document.getElementById('c-'+id).textContent=txt;}
+function apiKey(){return document.getElementById('KEY').value.trim()||localStorage.getItem('omdb_key')||'';}
+function log(msg,cls=''){
+  const l=document.getElementById('LOG');
+  const d=document.createElement('div');
+  if(cls)d.className=cls;
+  d.textContent=msg;
+  l.appendChild(d);
+  if(l.children.length>400)l.removeChild(l.firstChild); // cap log
+  l.scrollTop=l.scrollHeight;
+}
+function updStats(){
+  document.getElementById('sn-done').textContent=_cnts.done;
+  document.getElementById('sn-skip').textContent=_cnts.skip;
+  document.getElementById('sn-nf').textContent=_cnts.nf;
+  document.getElementById('sn-err').textContent=_cnts.err;
+}
+function setProgress(done,total){
+  const pct=total?Math.round(done/total*100):0;
+  document.getElementById('PB').style.width=pct+'%';
+  document.getElementById('prog-pct').textContent=done+' / '+total+' ('+pct+'%)';
+}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function fmtTime(ms){
+  const s=Math.round(ms/1000);
+  return s<60?s+'s':Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s';
+}
+
+// ── Step 1: Checks ─────────────────────────────────────────────────────────
+async function runChecks(){
+  document.getElementById('card-opts').style.display='none';
+  _moviesAll=[];_tvAll=[];
+
+  // Firebase
+  dot('fb','spin');cnt('fb','connecting…');
+  try{
+    const t=new Promise((_,r)=>setTimeout(()=>r(new Error('Timed out')),10000));
+    await Promise.race([db.collection('movies').limit(1).get(),t]);
+    dot('fb','ok');cnt('fb','connected ✓');
+  }catch(e){dot('fb','err');cnt('fb','✗ '+e.message);return;}
+
+  // OMDB key test
+  const key=apiKey();
+  dot('omdb','spin');cnt('omdb','testing…');
+  if(!key){dot('omdb','err');cnt('omdb','Enter a key above');return;}
+  try{
+    const r=await fetch(`https://www.omdbapi.com/?t=Inception&y=2010&type=movie&apikey=${key}&r=json`);
+    const d=await r.json();
+    if(d.Response==='False'){
+      if((d.Error||'').toLowerCase().includes('api key')){dot('omdb','err');cnt('omdb','✗ Invalid key');return;}
+    }
+    localStorage.setItem('omdb_key',key);
+    dot('omdb','ok');cnt('omdb','valid ✓');
+  }catch(e){dot('omdb','err');cnt('omdb','✗ '+e.message);return;}
+
+  // Count unenriched movies
+  dot('movies','spin');cnt('movies','loading…');
+  try{
+    const snap=await db.collection('movies').get();
+    _moviesAll=snap.docs.map(d=>({id:d.id,...d.data()}));
+    const unenriched=_moviesAll.filter(m=>!m.imdb_url).length;
+    dot('movies','ok');cnt('movies',unenriched+' of '+_moviesAll.length+' need enrichment');
+    document.getElementById('opt-mn').textContent=unenriched;
+  }catch(e){dot('movies','err');cnt('movies','✗ '+e.message);}
+
+  // Count unenriched TV shows
+  dot('tv','spin');cnt('tv','loading…');
+  try{
+    const snap=await db.collection('tvshows').get();
+    _tvAll=snap.docs.map(d=>({id:d.id,...d.data()}));
+    const unenriched=_tvAll.filter(m=>!m.imdb_url).length;
+    dot('tv',_tvAll.length?'ok':'idle');
+    cnt('tv',_tvAll.length?unenriched+' of '+_tvAll.length+' need enrichment':'no TV shows found');
+    document.getElementById('opt-tn').textContent=unenriched;
+  }catch(e){dot('tv','warn');cnt('tv','skipping: '+e.message);}
+
+  // Estimate time
+  const overwrite=document.getElementById('opt-overwrite').checked;
+  const total=(overwrite?_moviesAll.length+_tvAll.length:
+    _moviesAll.filter(m=>!m.imdb_url).length+_tvAll.filter(m=>!m.imdb_url).length);
+  document.getElementById('est-time').textContent=fmtTime(total*160);
+
+  document.getElementById('card-opts').style.display='block';
+}
+
+// ── Step 2→3: Enrichment ────────────────────────────────────────────────────
+async function startEnrich(){
+  const doMovies=document.getElementById('opt-movies').checked;
+  const doTV    =document.getElementById('opt-tv').checked;
+  const overwrite=document.getElementById('opt-overwrite').checked;
+  const doPoster =document.getElementById('opt-poster').checked;
+  const key=apiKey();
+
+  // Build queue
+  _queue=[];
+  if(doMovies)_moviesAll.forEach(m=>{
+    if(overwrite||!m.imdb_url)_queue.push({col:'movies',doc:m,type:'movie'});
+  });
+  if(doTV)_tvAll.forEach(m=>{
+    if(overwrite||!m.imdb_url)_queue.push({col:'tvshows',doc:m,type:'series'});
+  });
+
+  if(!_queue.length){log('Nothing to enrich — all docs already have IMDB data.','skip');return;}
+
+  _paused=false;_stopped=false;_running=true;
+  _cnts={done:0,skip:0,nf:0,err:0};
+  document.getElementById('LOG').innerHTML='';
+  document.getElementById('done-msg').style.display='none';
+  document.getElementById('card-prog').style.display='block';
+  document.getElementById('card-prog').scrollIntoView({behavior:'smooth'});
+  document.getElementById('btn-start').disabled=true;
+
+  log('Starting enrichment — '+_queue.length+' docs to process','dim');
+
+  for(let i=0;i<_queue.length;i++){
+    if(_stopped)break;
+
+    // Pause loop
+    while(_paused&&!_stopped)await sleep(300);
+    if(_stopped)break;
+
+    const item=_queue[i];
+    const m=item.doc;
+    setProgress(i,_queue.length);
+
+    try{
+      const url=`https://www.omdbapi.com/?t=${encodeURIComponent(m.displayTitle)}&y=${m.year}&type=${item.type}&apikey=${key}&r=json`;
+      const res=await fetch(url);
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      const d=await res.json();
+
+      if(d.Response==='False'){
+        // Try again without year — sometimes year is off by 1
+        const url2=`https://www.omdbapi.com/?t=${encodeURIComponent(m.displayTitle)}&type=${item.type}&apikey=${key}&r=json`;
+        const res2=await fetch(url2);
+        const d2=await res2.json();
+        if(d2.Response==='False'){
+          _cnts.nf++;updStats();
+          log('NOT FOUND  '+m.displayTitle+' ('+m.year+')','err');
+          // Write empty string so we don't retry every time
+          await db.collection(item.col).doc(String(m.id)).update({imdb_url:'',imdb_rating:'',poster_url:'',plot:''});
+          await sleep(150);continue;
+        }
+        // Use no-year result
+        Object.assign(d,d2);
+      }
+
+      const imdbId=d.imdbID&&d.imdbID!=='N/A'?d.imdbID:'';
+      const imdbUrl=imdbId?'https://www.imdb.com/title/'+imdbId+'/':'';
+      const imdbRating=d.imdbRating&&d.imdbRating!=='N/A'?d.imdbRating:'';
+      const posterUrl=doPoster&&d.Poster&&d.Poster!=='N/A'?d.Poster:'';
+      const plot=d.Plot&&d.Plot!=='N/A'?d.Plot:'';
+
+      await db.collection(item.col).doc(String(m.id)).update({
+        imdb_url:imdbUrl,
+        imdb_rating:imdbRating,
+        ...(doPoster?{poster_url:posterUrl}:{}),
+        ...(plot?{plot}:{})
+      });
+
+      _cnts.done++;updStats();
+      log('✓  '+m.displayTitle+' ('+m.year+')'+(imdbId?' → '+imdbId:'')+(imdbRating?' ⭐'+imdbRating:'')+(plot?' 📝':''),'ok');
+
+    }catch(e){
+      _cnts.err++;updStats();
+      log('ERR  '+m.displayTitle+' — '+e.message,'err');
+    }
+
+    await sleep(150); // ~150ms between calls — stays well within 1000/day free tier
+  }
+
+  setProgress(_queue.length,_queue.length);
+  _running=false;
+  document.getElementById('btn-start').disabled=false;
+  document.getElementById('btn-pause').textContent='⏸ Pause';
+  _paused=false;
+
+  const msg=document.getElementById('done-msg');
+  msg.style.display='block';
+  msg.innerHTML=
+    (_stopped?'⏹ Stopped early':'✅ Enrichment complete!')+'<br>'+
+    '<strong>'+_cnts.done+'</strong> enriched &nbsp;·&nbsp; '+
+    '<strong>'+_cnts.nf+'</strong> not found in OMDB &nbsp;·&nbsp; '+
+    '<strong>'+_cnts.err+'</strong> errors'+
+    (_cnts.nf?'<br><small style="color:#86868b">Not-found titles got empty strings stored — they won\'t be retried unless you check "Re-fetch already-enriched docs"</small>':'');
+
+  log('── Done ────────────────────────────────────','dim');
+}
+
+function togglePause(){
+  _paused=!_paused;
+  document.getElementById('btn-pause').textContent=_paused?'▶ Resume':'⏸ Pause';
+  document.getElementById('btn-pause').className='btn '+(  _paused?'secondary':'pause');
+  if(_paused)log('── Paused ──','dim');else log('── Resumed ──','dim');
+}
+
+function stopEnrich(){
+  _stopped=true;_paused=false;
+  document.getElementById('btn-pause').textContent='⏸ Pause';
+  log('── Stopped by user ──','dim');
+}
+</script>
+</body>
+</html>
