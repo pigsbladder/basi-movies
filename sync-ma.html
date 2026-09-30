@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Movies Anywhere Sync — BASI Movies</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;padding:40px 32px;min-height:100vh}
+h1{font-size:22px;font-weight:600;margin-bottom:4px}
+h2{font-size:15px;font-weight:600}
+.sub{color:#86868b;font-size:13px;margin-bottom:32px}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:8px;border:none;cursor:pointer;font-size:13px;font-weight:500;font-family:inherit}
+.btn-primary{background:#0a84ff;color:#fff}
+.btn-primary:hover{background:#0070e0}
+.btn-secondary{background:rgba(255,255,255,.08);color:#f5f5f7;border:1px solid rgba(255,255,255,.08)}
+.btn-secondary:hover{background:rgba(255,255,255,.12)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:20px;margin-bottom:16px}
+.steps{color:#86868b;font-size:13px;line-height:1.7;margin-bottom:12px}
+.steps b{color:#f5f5f7}
+pre{background:rgba(255,255,255,.05);border-radius:8px;padding:12px;font-size:11px;color:#c7c7cc;max-height:160px;overflow:auto;white-space:pre-wrap;margin:10px 0}
+textarea{width:100%;height:140px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:8px;color:#f5f5f7;font-size:12px;font-family:ui-monospace,Menlo,monospace;padding:10px;margin:10px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.stats{display:flex;gap:16px;margin:20px 0;flex-wrap:wrap}
+.stat{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:12px 18px}
+.stat-n{font-size:26px;font-weight:700;line-height:1}
+.stat-l{font-size:11px;color:#86868b;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.green{color:#30d158}.amber{color:#ffd60a}.red{color:#ff453a}
+.sec-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap}
+.sec-note{color:#86868b;font-size:12px;margin-bottom:10px}
+.item{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px}
+.item:last-child{border-bottom:none}
+.item .yr{color:#86868b;font-size:12px}
+.item .tag{color:#86868b;font-size:11px;margin-left:auto}
+.list{max-height:420px;overflow-y:auto}
+#log{font-size:12px;color:#86868b;margin-top:12px}
+</style>
+</head>
+<body>
+<h1>Movies Anywhere Sync</h1>
+<p class="sub">Compares your Movies Anywhere library against the “Movies Anywhere” flag on your Firestore movies</p>
+
+<button id="auth-btn" style="width:100%;margin-bottom:20px;padding:10px 18px;border-radius:8px;border:1px solid #0a84ff;font-size:13px;font-weight:600;cursor:pointer">Checking sign-in…</button>
+
+<div class="card">
+  <h2>1. Grab your MA library</h2>
+  <div class="steps">
+    Open <b>moviesanywhere.com</b> → your library (logged in), open DevTools (<b>⌥⌘J</b>), paste the snippet below and hit Return.
+    It scrolls until everything loads, then downloads <b>ma-library.txt</b>. Check the count it prints against 471.
+  </div>
+  <pre id="snippet">(async()=>{
+  const seen=new Map();
+  const grab=()=>document.querySelectorAll('a[href*="/movie"]').forEach(a=>{
+    const img=a.querySelector('img');
+    let t=(a.getAttribute('aria-label')||(img&&img.alt)||a.title||'').trim();
+    t=t.replace(/\s*poster$/i,'').replace(/^poster (for|of)\s+/i,'');
+    if(t)seen.set(a.href,t);
+  });
+  const scroller=[document.scrollingElement,...document.querySelectorAll('*')]
+    .filter(e=>e.scrollHeight>e.clientHeight+50)
+    .sort((a,b)=>b.scrollHeight-a.scrollHeight)[0]||document.scrollingElement;
+  let last=-1,same=0;
+  while(same<6){
+    grab();scroller.scrollTop=scroller.scrollHeight;
+    await new Promise(r=>setTimeout(r,800));
+    console.log('found '+seen.size);
+    if(seen.size===last)same++;else{same=0;last=seen.size;}
+  }
+  grab();
+  const out=[...new Set(seen.values())].sort().join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([out],{type:'text/plain'}));
+  a.download='ma-library.txt';a.click();
+  console.log(seen.size+' titles saved to ma-library.txt');
+})();</pre>
+  <button class="btn btn-secondary" onclick="copySnippet()">Copy snippet</button>
+</div>
+
+<div class="card">
+  <h2>2. Load the list</h2>
+  <div class="row"><input type="file" id="file" accept=".txt" onchange="loadFile(this)"><span class="sub" style="margin:0">or paste below</span></div>
+  <textarea id="paste" placeholder="One title per line. A trailing (year) is used if present, e.g. The Matrix (1999)"></textarea>
+  <div class="row">
+    <button class="btn btn-primary" id="cmpBtn" onclick="compare()">Compare</button>
+    <span id="status" class="sub" style="margin:0"></span>
+  </div>
+</div>
+
+<div id="results"></div>
+<div id="log"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+firebase.initializeApp({
+  apiKey:"AIzaSyDBZnS3bM4LnHRVGjzzrbyhog1lRTFDOzA",
+  authDomain:"my-movie-db-94e75.firebaseapp.com",
+  projectId:"my-movie-db-94e75",
+  storageBucket:"my-movie-db-94e75.firebasestorage.app",
+  messagingSenderId:"83008205135",
+  appId:"1:83008205135:web:75ddd7cd324462a068953a"
+});
+const db=firebase.firestore();
+const auth=firebase.auth();
+
+auth.onAuthStateChanged(user=>{
+  const btn=document.getElementById('auth-btn');
+  if(user){
+    btn.textContent='Signed in as '+user.email+' — Sign out';
+    btn.style.background='rgba(48,209,88,.15)';btn.style.color='#30d158';btn.style.borderColor='rgba(48,209,88,.3)';
+    btn.onclick=()=>auth.signOut();
+  }else{
+    btn.textContent='Sign in with Google to enable writes';
+    btn.style.background='#0a84ff';btn.style.color='#fff';btn.style.borderColor='#0a84ff';
+    btn.onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>{
+      console.error(e);
+      document.getElementById('status').textContent='Sign-in failed: '+e.code+' — '+e.message;
+    });
+  }
+});
+
+let toYes=[],toNo=[],missing=[];
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function norm(s){
+  s=String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/&/g,' and ').replace(/\s*\(\d{4}\)\s*$/,'')
+    .replace(/^(the|a|an)\s+/,'').replace(/[^a-z0-9]+/g,'');
+  return s;
+}
+
+function copySnippet(){
+  navigator.clipboard.writeText(document.getElementById('snippet').textContent)
+    .then(()=>{document.getElementById('status').textContent='Snippet copied';});
+}
+
+function loadFile(inp){
+  const f=inp.files[0];if(!f)return;
+  f.text().then(t=>{document.getElementById('paste').value=t;document.getElementById('status').textContent=t.split('\n').filter(Boolean).length+' titles loaded';});
+}
+
+function parseLine(line){
+  line=line.trim();
+  if(!line)return null;
+  const m=line.match(/^(.*?)\s*\((\d{4})\)\s*$/);
+  return m?{raw:line,title:m[1],year:+m[2]}:{raw:line,title:line,year:null};
+}
+
+async function compare(){
+  const st=document.getElementById('status');
+  const btn=document.getElementById('cmpBtn');
+  const entries=document.getElementById('paste').value.split('\n').map(parseLine).filter(Boolean);
+  if(!entries.length){st.textContent='Paste the list first.';return;}
+  btn.disabled=true;st.textContent='Loading library…';
+  try{
+    const snap=await db.collection('movies').get();
+    const docs=snap.docs.map(d=>({_id:d.id,...d.data()}));
+
+    // index library by normalized title (displayTitle and article+title)
+    const idx=new Map();
+    for(const m of docs){
+      const keys=new Set([norm(m.displayTitle),norm((m.article?m.article+' ':'')+m.title),norm(m.title)]);
+      for(const k of keys){if(!k)continue;if(!idx.has(k))idx.set(k,[]);idx.get(k).push(m);}
+    }
+
+    const matchedIds=new Set();
+    toYes=[];missing=[];let alreadyYes=0;
+    const seenTitles=new Set();
+    for(const e of entries){
+      const k=norm(e.title);
+      if(seenTitles.has(k+e.year))continue;seenTitles.add(k+e.year);
+      let cands=(idx.get(k)||[]);
+      if(e.year&&cands.length>1){const y=cands.filter(m=>Math.abs((m.year||0)-e.year)<=1);if(y.length)cands=y;}
+      cands=[...new Set(cands)];
+      if(!cands.length){missing.push(e);continue;}
+      for(const m of cands){
+        matchedIds.add(m._id);
+        if(m.movies_anywhere==='Yes')alreadyYes++;
+        else toYes.push({m,ambiguous:cands.length>1});
+      }
+    }
+    toNo=docs.filter(m=>m.movies_anywhere==='Yes'&&!matchedIds.has(m._id));
+
+    render(entries.length,alreadyYes,docs.length);
+    st.textContent='';
+  }catch(err){
+    st.textContent='Error: '+err.message;
+  }finally{btn.disabled=false;}
+}
+
+function itemRow(prefix,i,m,tag,checked){
+  return '<label class="item"><input type="checkbox" id="'+prefix+i+'"'+(checked?' checked':'')+'>'+
+    '<span>'+esc(m.displayTitle||m.title)+'</span><span class="yr">'+esc(m.year||'')+'</span>'+
+    (tag?'<span class="tag">'+esc(tag)+'</span>':'')+'</label>';
+}
+
+function render(nMA,alreadyYes,nLib){
+  let h='<div class="stats">'+
+    '<div class="stat"><div class="stat-n">'+nMA+'</div><div class="stat-l">In MA list</div></div>'+
+    '<div class="stat"><div class="stat-n green">'+alreadyYes+'</div><div class="stat-l">Already in sync</div></div>'+
+    '<div class="stat"><div class="stat-n amber">'+toYes.length+'</div><div class="stat-l">Need “Yes”</div></div>'+
+    '<div class="stat"><div class="stat-n red">'+toNo.length+'</div><div class="stat-l">Marked Yes, not in MA</div></div>'+
+    '<div class="stat"><div class="stat-n">'+missing.length+'</div><div class="stat-l">Not in library</div></div></div>';
+
+  h+='<div class="card"><div class="sec-hdr"><h2>In MA, not marked “Yes” ('+toYes.length+')</h2>'+
+    '<button class="btn btn-primary" onclick="applyYes()">Set selected to Yes</button></div>'+
+    '<div class="sec-note">Checked by default. Titles tagged “ambiguous” matched more than one library entry.</div><div class="list">'+
+    (toYes.map((x,i)=>itemRow('y',i,x.m,(x.m.movies_anywhere||'?')+(x.ambiguous?' · ambiguous':''),!x.ambiguous)).join('')||'<div class="sec-note">None</div>')+'</div></div>';
+
+  h+='<div class="card"><div class="sec-hdr"><h2>Marked “Yes” but not found in MA ('+toNo.length+')</h2>'+
+    '<button class="btn btn-secondary" onclick="applyNo()">Set selected to No</button></div>'+
+    '<div class="sec-note">Unchecked by default — could be stale, or just a title spelled differently in MA. Review first.</div><div class="list">'+
+    (toNo.map((m,i)=>itemRow('n',i,m,'',false)).join('')||'<div class="sec-note">None</div>')+'</div></div>';
+
+  h+='<div class="card"><div class="sec-hdr"><h2>In MA, not in your library ('+missing.length+')</h2>'+
+    '<button class="btn btn-secondary" onclick="copyMissing()">Copy list</button></div>'+
+    '<div class="sec-note">No library match. Some may be spelling differences with a Yes/No entry above; the rest you can add.</div><div class="list">'+
+    (missing.map(e=>'<div class="item"><span>'+esc(e.raw)+'</span></div>').join('')||'<div class="sec-note">None</div>')+'</div></div>';
+
+  document.getElementById('results').innerHTML=h;
+}
+
+async function applyList(list,ids,value){
+  const log=document.getElementById('log');
+  const picked=list.filter((_,i)=>document.getElementById(ids+i).checked);
+  if(!auth.currentUser){log.style.color='#ff453a';log.textContent='Sign in with Google (button at the top) first.';return;}
+  if(!picked.length){log.textContent='Nothing selected.';return;}
+  if(!confirm('Set '+picked.length+' movies to "'+value+'"?'))return;
+  let ok=0;
+  try{
+    for(let j=0;j<picked.length;j+=400){
+      const batch=db.batch();
+      picked.slice(j,j+400).forEach(m=>batch.update(db.collection('movies').doc(m._id),{movies_anywhere:value}));
+      await batch.commit();ok+=Math.min(400,picked.length-j);
+      log.textContent='Updated '+ok+'/'+picked.length+'…';
+    }
+    // read back a sample to confirm the writes actually landed
+    const chk=await db.collection('movies').doc(picked[0]._id).get({source:'server'});
+    if(chk.data().movies_anywhere!==value)throw new Error('Write reported success but read-back shows "'+chk.data().movies_anywhere+'"');
+    log.style.color='#30d158';
+    log.textContent='✓ Updated '+ok+' movies to "'+value+'" (verified on server). Refresh the main site to see it. Re-run Compare to refresh this page.';
+  }catch(err){
+    log.style.color='#ff453a';
+    log.textContent='✗ Failed after '+ok+'/'+picked.length+': '+err.message;
+  }
+}
+function applyYes(){return applyList(toYes.map(x=>x.m),'y','Yes');}
+function applyNo(){return applyList(toNo,'n','No');}
+function copyMissing(){navigator.clipboard.writeText(missing.map(e=>e.raw).join('\n'));document.getElementById('log').textContent='Copied '+missing.length+' titles.';}
+</script>
+</body>
+</html>

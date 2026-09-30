@@ -49,7 +49,7 @@ auth.onAuthStateChanged(applyAuthState);
 let MOVIES_CACHE=null;         // cached movie dataset after first load
 let TV_CACHE=null;             // cached TV dataset after first load
 
-let filtered=[],decade='all',watchedF='all',collectionF='all',expandedId=null,curSort='title-asc',editingId=null,_pendingPlot='';
+let filtered=[],decade='all',watchedF='all',collectionF='all',expandedId=null,curSort='title-asc',editingId=null,_pendingPlot='',_pendingImdb={};
 
 const PLATFORM_ICONS={
   'Emby':'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>',
@@ -704,7 +704,7 @@ let tt;
 
 // ── Add / Edit Movie ──────────────────────────────────────────────────────────
 function _resetAmForm(){
-  _pendingPlot='';
+  _pendingPlot='';_pendingImdb={};
   ['amTitle','amDisplayTitle','amRT','amLength'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   ['amArticle','amRating'].forEach(id=>{const el=document.getElementById(id);if(el)el.selectedIndex=0;});
   document.getElementById('amYear').value=new Date().getFullYear();
@@ -886,6 +886,13 @@ async function lookupMovie(){
     }
 
     if(d.Plot&&d.Plot!=='N/A')_pendingPlot=d.Plot; else _pendingPlot='';
+    // Keep IMDB link/rating/poster so they're saved with a newly added title
+    _pendingImdb={};
+    if(d.imdbID&&d.imdbID!=='N/A'){
+      _pendingImdb.imdb_url='https://www.imdb.com/title/'+d.imdbID+'/';
+      if(d.imdbRating&&d.imdbRating!=='N/A')_pendingImdb.imdb_rating=d.imdbRating;
+      if(d.Poster&&d.Poster!=='N/A')_pendingImdb.poster_url=d.Poster;
+    }
     st.style.color='var(--green)';
     st.textContent='✓ '+full+' ('+(d.Year||year).slice(0,4)+')';
 
@@ -936,6 +943,7 @@ function submitAddMovie(e){
     ],
     date_added:_existingMovie?.date_added||(_existingMovie?'':new Date().toISOString().split('T')[0]),
     ...(_pendingPlot?{plot:_pendingPlot}:{}),
+    ...(editingId===null?_pendingImdb:{}),
   };
 
   const saveBtn=document.getElementById('AMSave');
